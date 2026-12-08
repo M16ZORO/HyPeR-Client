@@ -18,6 +18,8 @@ jobs:
   frontend-check:
     name: Validate launcher frontend
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -25,6 +27,17 @@ jobs:
           node-version: 20
       - name: Install dependencies and generate npm lockfile
         run: npm install --no-audit --no-fund
+      - name: Commit generated npm lockfile
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          if ! git diff --cached --quiet -- package-lock.json; then
+            git commit -m "build: add npm dependency lockfile"
+            git push
+          fi
       - name: Upload generated npm lockfile
         uses: actions/upload-artifact@v4
         with:
