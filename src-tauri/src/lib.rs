@@ -71,7 +71,7 @@ async fn install_modrinth_mod(project_id: String, game_version: String, loader: 
         .find(|f| f["primary"] == true).or_else(|| v["files"].as_array()?.first()));
     let file = file.ok_or("No downloadable file is available for this game version and loader")?;
     let filename = file["filename"].as_str().ok_or("Modrinth file has no filename")?;
-    if filename.is_empty() || filename.len() > 180 || filename.contains('/') || filename.contains('\\\\') || filename == "." || filename == ".." {
+    if filename.is_empty() || filename.len() > 180 || filename.contains('/') || filename.contains('\\') || filename == "." || filename == ".." {
         return Err("Modrinth returned an unsafe filename.".into());
     }
     let url = file["url"].as_str().ok_or("Modrinth file has no download URL")?;
