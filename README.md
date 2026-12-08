@@ -50,7 +50,7 @@ The CI pipelines build the frontend, run Rust unit tests, build the Fabric clien
 
 ## Security and compatibility
 
-HyPeR Client will not collect Microsoft passwords, bypass Microsoft authentication, or bundle pirated game files. Users must own Minecraft: Java Edition and sign in through Microsoft's official authentication flow.
+HyPeR Client will not collect Microsoft passwords, bypass Microsoft authentication, reuse another launcher's client ID, or bundle pirated game files. Users must own Minecraft: Java Edition and sign in through Microsoft's official authentication flow. Before public sign-in can be enabled, the maintainer must configure HyPeR Client's own Microsoft public-client ID and obtain Minecraft Services approval for that ID; see [Microsoft authentication setup](docs/MICROSOFT-AUTH.md).
 
 The launcher will use official Minecraft metadata and verify downloaded files where checksums are provided. Existing game data must not be deleted during updates or migrations without explicit user confirmation.
 
