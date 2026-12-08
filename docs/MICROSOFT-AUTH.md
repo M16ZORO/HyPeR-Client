@@ -10,6 +10,8 @@ HyPeR Client uses Microsoft's official OAuth device-code flow. It must never ask
 4. Do **not** add a redirect URI for this device-code flow; Microsoft's device-code flow does not use one.
 5. Copy the Application (client) ID from the app registration overview.
 6. Configure that public client ID as \`VITE_MICROSOFT_CLIENT_ID\` before building the launcher.
+7. Request Minecraft Services access approval for that client ID through https://aka.ms/mce-reviewappid. New third-party launcher application IDs can be rejected by Minecraft Services with HTTP 403 until Mojang approves them. This approval is separate from Microsoft Entra registration and cannot be fixed by changing OAuth scopes or redirect URIs.
+8. Do not create or ship a client secret. A desktop launcher is a public client; the client ID is not a secret.
 
 The client ID is an application identifier, not a password. Do not put a client secret in the desktop app. A desktop public client cannot safely keep a client secret.
 
