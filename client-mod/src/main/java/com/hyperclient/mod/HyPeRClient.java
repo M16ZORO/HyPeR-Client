@@ -27,10 +27,7 @@ public final class HyPeRClient implements ClientModInitializer {
     static {
         MODULES.put("Keystrokes", true);
         MODULES.put("FPS Counter", true);
-        MODULES.put("CPS Counter", false);
         MODULES.put("Coordinates", false);
-        MODULES.put("Armor Status", false);
-        MODULES.put("Potion Effects", false);
         HUD_POSITIONS.put("FPS Counter", new int[]{8, 8});
         HUD_POSITIONS.put("Coordinates", new int[]{8, 22});
         HUD_POSITIONS.put("Keystrokes", new int[]{8, 36});
