@@ -25,7 +25,7 @@ public final class HyPeRMenuScreen extends Screen {
             .dimensions(left + 155, height / 2 - 105, 145, 22).build());
 
         if (page == 0) {
-            String[] names = {"Keystrokes", "FPS Counter", "CPS Counter", "Coordinates", "Armor Status", "Potion Effects"};
+            String[] names = {"Keystrokes", "FPS Counter", "Coordinates"};
             for (int index = 0; index < names.length; index++) {
                 final String module = names[index];
                 boolean enabled = HyPeRClient.isModuleEnabled(module);
