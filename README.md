@@ -28,7 +28,7 @@ An early-access Windows NSIS installer has been produced by CircleCI. This is a 
 
 ## Build and validation
 
-The Windows CircleCI pipeline builds the frontend, runs Rust unit tests, builds the Fabric client mod, and packages the Windows NSIS installer. A green pipeline is not a substitute for testing the installer and launching Minecraft on a real Windows machine.
+The Windows CI pipeline builds the frontend, runs Rust unit tests, builds the Fabric client mod, and packages the Windows NSIS installer. A green pipeline is not a substitute for testing the installer and launching Minecraft on a real Windows machine.
 
 ## Security and compatibility
 
@@ -36,10 +36,22 @@ HyPeR Client will not collect Microsoft passwords, bypass Microsoft authenticati
 
 The launcher will use official Minecraft metadata and verify downloaded files where checksums are provided. Existing game data must not be deleted during updates or migrations without explicit user confirmation.
 
-## Licensing
+## Development, credits, and AI disclosure
 
-Before incorporating third-party launcher code, each dependency and source component will be reviewed for license compatibility. Any GPL-derived component will retain its required notices and corresponding source obligations. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+The project-specific application code, scripts, build configuration, CI workflow configuration, and project documentation in this repository have been developed with assistance from **ChatGPT by OpenAI**, which has been used as the primary AI coding assistant throughout this development work. The repository's commit history records the changes.
+
+This disclosure does not mean that ChatGPT, OpenAI, or the developers of any dependency own or created the third-party tools listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Tauri, React, TypeScript, Vite, Rust, Fabric, Modrinth, and other upstream projects remain the work of their respective maintainers and contributors and are subject to their own licenses and terms. Human project ownership, review, testing, and release decisions remain the responsibility of the project maintainer.
+
+See [CREDITS.md](CREDITS.md) for the fuller development attribution and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for dependency and trademark notices.
 
 ## Contributions
 
-This is a private project. See the repository issues and project documentation for implementation decisions.
+Community help is welcome, including code contributions, testing, bug reports, documentation, UI/UX ideas, and compatibility feedback.
+
+**Want to help?** The developer's Discord contact is listed in [CONTRIBUTING.md](CONTRIBUTING.md). The Discord username will be added there before the public contribution announcement.
+
+Please read the contribution guide before opening a pull request. The repository is currently private while the maintainer prepares it for public release; it has not been made public yet.
+
+## Licensing
+
+Before incorporating third-party launcher code, each dependency and source component will be reviewed for license compatibility. Any GPL-derived component will retain its required notices and corresponding source obligations. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
