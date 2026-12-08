@@ -167,7 +167,7 @@ async fn install_fabric(game_version: String, loader_version: Option<String>) ->
         return Err("Fabric installer exceeds the 30 MB safety limit.".into());
     }
     let bytes = response.bytes().await.map_err(|e| format!("Could not read Fabric installer: {e}"))?;
-    if bytes.is_empty() || bytes.len() as u64 > MAX_FABRIC_INSTALLER_BYTES || !bytes.starts_with(b"PK\x03\x04) {
+    if bytes.is_empty() || bytes.len() as u64 > MAX_FABRIC_INSTALLER_BYTES || !bytes.starts_with(b"PK\x03\x04") {
         return Err("Fabric installer download is invalid, empty, or exceeds the 30 MB safety limit.".into());
     }
     let installer_path = env::temp_dir().join(format!("hyper-fabric-installer-{}-{installer}.jar", std::process::id()));
