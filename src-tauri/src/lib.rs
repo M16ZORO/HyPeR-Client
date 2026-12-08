@@ -199,3 +199,29 @@ fn http_client() -> Result<reqwest::Client, String> {
         .timeout(Duration::from_secs(60))
         .build().map_err(|e| format!("Could not initialize network client: {e}"))
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::safe_version;
+
+    #[test]
+    fn accepts_supported_minecraft_and_loader_identifiers() {
+        for value in ["1.21.4", "1.20.1", "1.21.4-0.16.10", "0.16.10", "snapshot_24w14a"] {
+            assert!(safe_version(value), "expected {value:?} to be accepted");
+        }
+    }
+
+    #[test]
+    fn rejects_empty_or_oversized_identifiers() {
+        assert!(!safe_version(""));
+        assert!(!safe_version(&"1".repeat(41)));
+    }
+
+    #[test]
+    fn rejects_path_separators_and_argument_injection_characters() {
+        for value in ["../1.21.4", "1.21.4/../../mods", "1.21.4\\\\evil", "1.21.4 --help", "1.21.4;whoami", "1.21.4\\n"] {
+            assert!(!safe_version(value), "expected {value:?} to be rejected");
+        }
+    }
+}
