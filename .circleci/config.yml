@@ -9,6 +9,7 @@ jobs:
       - checkout
       - run:
           name: Install build tools and build HyPeR Client
+          shell: powershell.exe
           command: |
             $ErrorActionPreference = "Stop"
             choco install nodejs-lts rustup.install nsis -y --no-progress
