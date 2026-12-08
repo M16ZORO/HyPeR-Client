@@ -1,0 +1,54 @@
+import { useState } from "react";
+import { Activity, Box, ChevronDown, CircleHelp, Compass, Download, Gamepad2, Gauge, Globe2, LayoutDashboard, Newspaper, Play, Plus, Search, Settings, ShieldCheck, SlidersHorizontal, Sparkles, UserRound, Wifi } from "lucide-react";
+
+type Page = "Home" | "Mods" | "Modpacks" | "Servers" | "Profiles" | "Settings";
+const nav: { name: Page; icon: typeof LayoutDashboard }[] = [
+  { name: "Home", icon: LayoutDashboard }, { name: "Mods", icon: Box },
+  { name: "Modpacks", icon: Download }, { name: "Servers", icon: Globe2 },
+  { name: "Profiles", icon: UserRound }, { name: "Settings", icon: Settings }
+];
+const mods = [
+  { name: "Sodium", desc: "Rendering engine optimization", tag: "Performance", enabled: true },
+  { name: "Lithium", desc: "General game logic optimization", tag: "Performance", enabled: true },
+  { name: "FerriteCore", desc: "Reduces memory usage", tag: "Performance", enabled: false },
+  { name: "Entity Culling", desc: "Skip rendering hidden entities", tag: "Rendering", enabled: false },
+  { name: "ImmediatelyFast", desc: "Optimize immediate mode rendering", tag: "Rendering", enabled: false }
+];
+export default function App() {
+  const [page, setPage] = useState<Page>("Home");
+  const [version, setVersion] = useState("1.21.4");
+  const [query, setQuery] = useState("");
+  const [enabled, setEnabled] = useState<string[]>(mods.filter(m => m.enabled).map(m => m.name));
+  const [profile, setProfile] = useState("Default");
+  const [notice, setNotice] = useState("Launcher interface ready. Game installation is not configured yet.");
+  const [showProfile, setShowProfile] = useState(false);
+  const toggle = (name: string) => setEnabled(v => v.includes(name) ? v.filter(x => x !== name) : [...v, name]);
+  return <div className="shell">
+    <aside className="sidebar">
+      <div className="brand"><div className="brand-mark">H</div><div><b>HyPeR</b><span>CLIENT</span></div></div>
+      <div className="nav-label">WORKSPACE</div>
+      <nav>{nav.map(({name, icon: Icon}) => <button key={name} className={page === name ? "nav-item active" : "nav-item"} onClick={() => setPage(name)}><Icon size={18}/><span>{name}</span>{name === "Mods" && <i>5</i>}</button>)}</nav>
+      <div className="sidebar-bottom"><div className="status"><span className="status-dot"/> SYSTEM READY</div><div className="side-version">HYPER CLIENT <span>v0.1.0</span></div></div>
+    </aside>
+    <main className="main">
+      <header className="topbar"><div className="crumb">Workspace <span>/</span> <b>{page}</b></div><div className="top-actions"><button className="icon-btn" title="Help"><CircleHelp size={18}/></button><button className="profile-pill" onClick={() => setShowProfile(!showProfile)}><div className="avatar">H</div><span>{profile}</span><ChevronDown size={14}/></button>{showProfile && <div className="profile-menu"><button onClick={() => {setProfile("Default");setShowProfile(false)}}>Default profile</button><button onClick={() => {setProfile("PvP");setShowProfile(false)}}>PvP profile</button><button onClick={() => {setProfile("Survival");setShowProfile(false)}}>Survival profile</button></div>}</div></header>
+      <div className="content">
+        {page === "Home" && <><div className="welcome"><div><div className="eyebrow"><Sparkles size={14}/> YOUR MINECRAFT, REIMAGINED</div><h1>Ready to <span>play?</span></h1><p>Your Minecraft experience, all in one place.</p></div><div className="build-tag"><span/> EARLY ACCESS BUILD</div></div>
+          <div className="hero-grid"><section className="launch-card"><div className="card-glow"/><div className="launch-top"><span className="tiny-label">CURRENT CONFIGURATION</span><span className="loader-chip"><span/> VANILLA</span></div><div className="minecraft-art"><div className="cube cube-one"/><div className="cube cube-two"/><div className="cube cube-three"/><div className="terrain"/></div><div className="launch-info"><div><h2>Minecraft Java</h2><p><span className="green-dot"/> Ready to configure</p></div><div className="version-select"><label>VERSION</label><select value={version} onChange={e => setVersion(e.target.value)}><option>1.21.4</option><option>1.21.3</option><option>1.20.1</option><option>1.19.4</option><option>1.18.2</option></select></div></div><button className="launch-button" onClick={() => setNotice("Minecraft launch is not available yet. The launcher backend and Microsoft sign-in must be completed first.")}><Play size={18} fill="currentColor"/> LAUNCH GAME</button><div className="launch-foot"><ShieldCheck size={14}/> Official account authentication planned <span>•</span> No password stored</div></section>
+          <div className="right-stack"><section className="mini-card account-card"><div className="mini-head"><span className="mini-icon"><UserRound size={17}/></span><span>ACCOUNT</span><span className="pending">NOT CONNECTED</span></div><h3>Welcome, player.</h3><p>Connect your Microsoft account to access your Minecraft profile.</p><button className="outline-button" onClick={() => setNotice("Microsoft OAuth is not wired up yet. No credentials are requested or stored by this prototype.")}>Connect Microsoft <Plus size={15}/></button></section><section className="mini-card stats-card"><div className="mini-head"><span className="mini-icon"><Gauge size={17}/></span><span>CLIENT STATUS</span></div><div className="stat-row"><div><small>ACTIVE MODS</small><strong>{enabled.length}</strong></div><div><small>GAME VERSION</small><strong>{version}</strong></div></div><div className="progress-line"><span/></div><small className="muted">Performance features will activate in-game after installation.</small></section></div></div>
+          <div className="section-heading"><div><h2>Quick access</h2><p>Pick up where you left off.</p></div><button className="text-button" onClick={() => setPage("Mods")}>Explore mods <span>→</span></button></div><div className="quick-grid"><button className="quick-card" onClick={() => setPage("Mods")}><div className="quick-icon purple"><SlidersHorizontal/></div><b>Performance mods</b><span>Optimize your gameplay</span></button><button className="quick-card" onClick={() => setPage("Servers")}><div className="quick-icon blue"><Wifi/></div><b>Server browser</b><span>Your favorite servers</span></button><button className="quick-card" onClick={() => setPage("Profiles")}><div className="quick-icon pink"><Gamepad2/></div><b>Game profiles</b><span>Separate every setup</span></button></div>
+        </>}
+        {page === "Mods" && <><div className="page-title"><div><div className="eyebrow">CUSTOMIZE YOUR GAME</div><h1>Mod <span>Library</span></h1><p>Choose the tools that shape your Minecraft experience.</p></div><button className="primary-small" onClick={() => setNotice("Modrinth integration is planned; no mods have been downloaded.")}><Plus size={16}/> Browse Modrinth</button></div><div className="searchbar"><Search size={17}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search installed mods..."/></div><div className="mod-list">{mods.filter(m => (m.name+" "+m.desc+" "+m.tag).toLowerCase().includes(query.toLowerCase())).map(m => <div className="mod-row" key={m.name}><div className="mod-symbol"><Box size={19}/></div><div className="mod-copy"><b>{m.name}</b><span>{m.desc}</span></div><span className="tag">{m.tag}</span><button aria-label={"Toggle "+m.name} className={enabled.includes(m.name)?"toggle on":"toggle"} onClick={() => toggle(m.name)}><i/></button></div>)}</div><p className="notice">Demo configuration only — toggles are local until the mod installer is implemented.</p></>}
+        {page === "Modpacks" && <PagePlaceholder icon={<Download/>} title="Modpacks" desc="Import, export, and manage complete modded Minecraft setups." action="Import modpack" onAction={() => setNotice("Modpack import will be enabled with the profile and file validation service.")}/>}
+        {page === "Servers" && <PagePlaceholder icon={<Compass/>} title="Server browser" desc="Keep your favorite worlds close. Add servers and launch directly into multiplayer." action="Add server" onAction={() => setNotice("Server management is not connected to persistent storage yet.")}/>}
+        {page === "Profiles" && <PagePlaceholder icon={<UserRound/>} title="Game profiles" desc="Keep separate versions, mods, memory settings, and worlds organized." action="Create profile" onAction={() => setNotice("Profile creation and isolated game directories are planned.")}/>}
+        {page === "Settings" && <PagePlaceholder icon={<Settings/>} title="Settings" desc="Fine-tune memory allocation, Java runtime, game directory, and launcher behavior." action="Check for updates" onAction={() => setNotice("Updater is not configured yet.")}/>}
+        <div className="notice-bar"><Activity size={15}/><span>{notice}</span><button onClick={() => setNotice("Launcher interface ready. Game installation is not configured yet.")}>Dismiss</button></div>
+        <footer><span>HyPeR Client <b>•</b> Built for your next adventure.</span><span><span className="green-dot"/> All systems nominal</span></footer>
+      </div>
+    </main>
+  </div>;
+}
+function PagePlaceholder({icon,title,desc,action,onAction}:{icon:React.ReactNode,title:string,desc:string,action:string,onAction:()=>void}) {
+ return <div className="placeholder"><div className="placeholder-icon">{icon}</div><div className="eyebrow">HYPER WORKSPACE</div><h1>{title}</h1><p>{desc}</p><button className="primary-small" onClick={onAction}><Plus size={16}/>{action}</button><div className="placeholder-note"><Newspaper size={16}/> This section is part of the launcher foundation. Backend integration is next.</div></div>;
+}
