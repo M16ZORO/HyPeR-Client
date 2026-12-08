@@ -90,8 +90,8 @@ async fn install_modrinth_mod(project_id: String, game_version: String, loader: 
         return Err("Modrinth returned an unsafe or unsupported mod filename.".into());
     }
     let url = file["url"].as_str().ok_or("Modrinth file has no download URL")?;
-    if !url.starts_with("https://cdn.modrinth.com/") {
-        return Err("Modrinth returned an unexpected download host.".into());
+    if !is_trusted_modrinth_download_url(url) {
+        return Err("Modrinth returned an unexpected or unsafe download URL.".into());
     }
     let mut download = client.get(url).send().await.map_err(|e| format!("Mod download failed: {e}"))?
         .error_for_status().map_err(|e| format!("Mod download returned an error: {e}"))?;
@@ -240,18 +240,54 @@ fn safe_mod_filename(filename: &str) -> bool {
             && matches!(stem.as_bytes()[3], b'1'..=b'9'))
 }
 
+fn is_trusted_modrinth_download_url(value: &str) -> bool {
+    reqwest::Url::parse(value).is_ok_and(|url| {
+        url.scheme() == "https"
+            && url.host_str() == Some("cdn.modrinth.com")
+            && url.port_or_known_default() == Some(443)
+            && url.username().is_empty()
+            && url.password().is_none()
+    })
+}
+
 fn http_client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .user_agent("HyPeR-Client/0.2.0 (Minecraft launcher)")
         .connect_timeout(Duration::from_secs(10))
         .timeout(Duration::from_secs(60))
+        .redirect(reqwest::redirect::Policy::custom(|attempt| {
+            if attempt.previous().len() >= 5 {
+                return attempt.stop();
+            }
+            let same_https_origin = attempt.previous().last().is_some_and(|previous| {
+                previous.scheme() == "https"
+                    && attempt.url().scheme() == "https"
+                    && previous.host_str() == attempt.url().host_str()
+                    && previous.port_or_known_default() == attempt.url().port_or_known_default()
+            });
+            if same_https_origin {
+                attempt.follow()
+            } else {
+                attempt.error("cross-origin or non-HTTPS redirect blocked")
+            }
+        }))
         .build().map_err(|e| format!("Could not initialize network client: {e}"))
 }
 
 
 #[cfg(test)]
 mod tests {
-    use super::{safe_mod_filename, safe_version};
+    use super::{is_trusted_modrinth_download_url, safe_mod_filename, safe_version};
+
+    #[test]
+    fn accepts_only_the_exact_modrinth_https_download_origin() {
+        assert!(is_trusted_modrinth_download_url("https://cdn.modrinth.com/data/example.jar"));
+        assert!(!is_trusted_modrinth_download_url("http://cdn.modrinth.com/data/example.jar"));
+        assert!(!is_trusted_modrinth_download_url("https://cdn.modrinth.com.evil.example/data/example.jar"));
+        assert!(!is_trusted_modrinth_download_url("https://evil.example/cdn.modrinth.com/data/example.jar"));
+        assert!(!is_trusted_modrinth_download_url("https://cdn.modrinth.com:8443/data/example.jar"));
+        assert!(!is_trusted_modrinth_download_url("https://user@cdn.modrinth.com/data/example.jar"));
+    }
 
     #[test]
     fn accepts_supported_minecraft_and_loader_identifiers() {
