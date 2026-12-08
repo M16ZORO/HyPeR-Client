@@ -12,8 +12,10 @@ jobs:
           name: Install Node.js, Rust, and NSIS
           command: |
             $ErrorActionPreference = "Stop"
-            choco install nodejs-lts rustup.install nsis -y --no-progress
+            choco install nodejs-lts rustup.install nsis temurin21 -y --no-progress
             if ($LASTEXITCODE -ne 0) { throw "Chocolatey tool installation failed with exit code $LASTEXITCODE." }
+            choco install gradle --version=8.12.1 -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw "Gradle 8.12.1 installation failed with exit code $LASTEXITCODE." }
       - run:
           name: Configure and verify Rust toolchain
           command: |
@@ -59,6 +61,19 @@ jobs:
             $testCommand = 'call "' + $vsDevCmd + '" -arch=amd64 -host_arch=amd64 && cargo test --manifest-path src-tauri/Cargo.toml'
             & cmd.exe /d /s /c $testCommand
             if ($LASTEXITCODE -ne 0) { throw "Rust unit tests failed with exit code $LASTEXITCODE." }
+      - run:
+          name: Build Fabric in-game client mod
+          command: |
+            $ErrorActionPreference = "Stop"
+            java -version
+            if ($LASTEXITCODE -ne 0) { throw "Java 21 runtime is not available." }
+            gradle --version
+            if ($LASTEXITCODE -ne 0) { throw "Gradle is not available." }
+            gradle --no-daemon -p client-mod build
+            if ($LASTEXITCODE -ne 0) { throw "Fabric client mod build failed with exit code $LASTEXITCODE." }
+      - store_artifacts:
+          path: client-mod/build/libs
+          destination: fabric-client-mod
       - run:
           name: Build Windows desktop installer
           command: |
