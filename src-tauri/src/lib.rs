@@ -71,8 +71,8 @@ async fn install_modrinth_mod(project_id: String, game_version: String, loader: 
         .find(|f| f["primary"] == true).or_else(|| v["files"].as_array()?.first()));
     let file = file.ok_or("No downloadable file is available for this game version and loader")?;
     let filename = file["filename"].as_str().ok_or("Modrinth file has no filename")?;
-    if filename.is_empty() || filename.len() > 180 || filename.contains('/') || filename.contains('\\') || filename == "." || filename == ".." {
-        return Err("Modrinth returned an unsafe filename.".into());
+    if !safe_mod_filename(filename) {
+        return Err("Modrinth returned an unsafe or unsupported mod filename.".into());
     }
     let url = file["url"].as_str().ok_or("Modrinth file has no download URL")?;
     if !url.starts_with("https://cdn.modrinth.com/") {
@@ -192,6 +192,24 @@ fn safe_version(value: &str) -> bool {
     !value.is_empty() && value.len() <= 40 && value.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '_')
 }
 
+fn safe_mod_filename(filename: &str) -> bool {
+    if filename.is_empty()
+        || filename.len() > 180
+        || !filename.to_ascii_lowercase().ends_with(".jar")
+        || filename.ends_with('.')
+        || filename.ends_with(' ')
+        || filename.chars().any(|c| c.is_control() || matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*'))
+    {
+        return false;
+    }
+
+    let stem = filename.split('.').next().unwrap_or("").trim_end_matches([' ', '.']).to_ascii_uppercase();
+    !matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        && !(stem.len() == 4
+            && (stem.starts_with("COM") || stem.starts_with("LPT"))
+            && matches!(stem.as_bytes()[3], b'1'..=b'9'))
+}
+
 fn http_client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .user_agent("HyPeR-Client/0.2.0 (Minecraft launcher)")
@@ -203,7 +221,7 @@ fn http_client() -> Result<reqwest::Client, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::safe_version;
+    use super::{safe_mod_filename, safe_version};
 
     #[test]
     fn accepts_supported_minecraft_and_loader_identifiers() {
@@ -222,6 +240,20 @@ mod tests {
     fn rejects_path_separators_and_argument_injection_characters() {
         for value in ["../1.21.4", "1.21.4/../../mods", "1.21.4\\\\evil", "1.21.4 --help", "1.21.4;whoami", "1.21.4\\n"] {
             assert!(!safe_version(value), "expected {value:?} to be rejected");
+        }
+    }
+
+    #[test]
+    fn accepts_safe_jar_filenames() {
+        for filename in ["Sodium-fabric-1.21.4.jar", "mod with spaces.jar", "mod_中文.jar"] {
+            assert!(safe_mod_filename(filename), "expected {filename:?} to be accepted");
+        }
+    }
+
+    #[test]
+    fn rejects_unsafe_or_non_jar_filenames() {
+        for filename in ["", "../evil.jar", "folder\\evil.jar", "run.exe", "CON.jar", "LPT1.jar", "bad:name.jar", "trailing.jar ", "bad*.jar"] {
+            assert!(!safe_mod_filename(filename), "expected {filename:?} to be rejected");
         }
     }
 }
