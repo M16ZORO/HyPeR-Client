@@ -9,7 +9,6 @@ jobs:
       - checkout
       - run:
           name: Install build tools and build HyPeR Client
-          shell: powershell.exe -ExecutionPolicy Bypass
           command: |
             $ErrorActionPreference = "Stop"
             choco install nodejs-lts rustup.install nsis -y --no-progress
@@ -21,6 +20,9 @@ jobs:
               $rustup = Join-Path $env:USERPROFILE ".cargo\bin\rustup.exe"
               if (Test-Path $rustup) { & $rustup toolchain install stable }
               $env:PATH = "$env:USERPROFILE\.cargo\bin;$env:PATH"
+            }
+            if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
+              throw "Rust/Cargo installation failed."
             }
             rustup default stable
             rustup target add x86_64-pc-windows-msvc
