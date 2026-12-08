@@ -10,6 +10,10 @@ This is an AI-use disclosure, not a claim that OpenAI owns HyPeR Client or that 
 
 HyPeR Client builds on tools and libraries maintained by their respective authors and communities. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the current list, upstream links, and license notes.
 
+## Project maintainer contact
+
+**Discord:** `hyper.cs` — contact the maintainer about contributing, testing, and project collaboration. The username is also listed in [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Community contributors
 
 Community contributions will be credited as they are accepted. Contributors retain any rights they have in their own contributions, subject to the project's contribution terms and applicable licenses.
