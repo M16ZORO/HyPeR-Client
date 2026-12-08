@@ -22,3 +22,9 @@ No password prompt, third-party token seller, offline/cracked identity, or hard-
 ## Current status
 
 The app registration/client ID is still required from the project owner. The UI must remain clearly marked **Not connected** until a full Microsoft + Xbox + Minecraft entitlement check succeeds.
+
+## Development attribution
+
+This project documentation and the project-specific implementation work were developed with assistance from **ChatGPT by OpenAI**. Third-party authentication services and SDKs remain subject to their own terms and documentation.
+
+Project maintainer / contributor contact: Discord **`hyper.cs`**. See [CONTRIBUTING.md](../CONTRIBUTING.md).
