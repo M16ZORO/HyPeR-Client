@@ -179,29 +179,48 @@ async fn install_fabric(game_version: String, loader_version: Option<String>) ->
                 .error_for_status().map_err(|e| format!("Fabric metadata request failed: {e}"))?
                 .json().await.map_err(|e| format!("Invalid Fabric metadata: {e}"))?;
             versions.as_array().and_then(|a| a.iter().find(|v| v["loader"]["stable"] == true))
-                .and_then(|v| v["loader"]["version"].as_str()).ok_or("No stable Fabric Loader version is available for this Minecraft release")?.to_string()
+                .and_then(|v| v["loader"]["version"].as_str()).filter(|v| safe_version(v))
+                .ok_or("Fabric returned no valid stable Loader version for this Minecraft release")?.to_string()
         }
     };
+    if !safe_version(&loader) {
+        return Err("Fabric returned an invalid Loader version.".into());
+    }
     let installer_versions: Value = client.get("https://meta.fabricmc.net/v2/versions/installer")
         .send().await.map_err(|e| format!("Could not reach Fabric installer metadata: {e}"))?
         .error_for_status().map_err(|e| format!("Fabric installer metadata failed: {e}"))?
         .json().await.map_err(|e| format!("Invalid Fabric installer metadata: {e}"))?;
     let installer = installer_versions.as_array().and_then(|a| a.first())
-        .and_then(|v| v["version"].as_str()).ok_or("Fabric did not publish an installer version")?;
+        .and_then(|v| v["version"].as_str()).filter(|v| safe_version(v))
+        .ok_or("Fabric did not publish a valid installer version")?;
     let url = format!("https://maven.fabricmc.net/net/fabricmc/fabric-installer/{installer}/fabric-installer-{installer}.jar");
-    let response = client.get(url).send().await
+    let mut response = client.get(url).send().await
         .map_err(|e| format!("Could not download Fabric installer: {e}"))?
         .error_for_status().map_err(|e| format!("Fabric installer download failed: {e}"))?;
-    const MAX_FABRIC_INSTALLER_BYTES: u64 = 30 * 1024 * 1024;
-    if response.content_length().is_some_and(|size| size > MAX_FABRIC_INSTALLER_BYTES) {
+    const MAX_FABRIC_INSTALLER_BYTES: usize = 30 * 1024 * 1024;
+    if response.content_length().is_some_and(|size| size > MAX_FABRIC_INSTALLER_BYTES as u64) {
         return Err("Fabric installer exceeds the 30 MB safety limit.".into());
     }
-    let bytes = response.bytes().await.map_err(|e| format!("Could not read Fabric installer: {e}"))?;
-    if bytes.is_empty() || bytes.len() as u64 > MAX_FABRIC_INSTALLER_BYTES || !bytes.starts_with(b"PK\x03\x04") {
-        return Err("Fabric installer download is invalid, empty, or exceeds the 30 MB safety limit.".into());
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|e| format!("Could not read Fabric installer: {e}"))? {
+        if bytes.len().saturating_add(chunk.len()) > MAX_FABRIC_INSTALLER_BYTES {
+            return Err("Fabric installer exceeds the 30 MB safety limit.".into());
+        }
+        bytes.extend_from_slice(&chunk);
     }
-    let installer_path = env::temp_dir().join(format!("hyper-fabric-installer-{}-{installer}.jar", std::process::id()));
-    fs::write(&installer_path, &bytes).map_err(|e| format!("Could not save Fabric installer: {e}"))?;
+    if bytes.is_empty() || !bytes.starts_with(b"PK\x03\x04") {
+        return Err("Fabric installer download is invalid or empty.".into());
+    }
+    let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
+    let installer_path = env::temp_dir().join(format!("hyper-fabric-installer-{}-{nonce}-{installer}.jar", std::process::id()));
+    let mut installer_file = OpenOptions::new().write(true).create_new(true).open(&installer_path)
+        .map_err(|e| format!("Could not create a unique Fabric installer file: {e}"))?;
+    if let Err(error) = installer_file.write_all(&bytes) {
+        drop(installer_file);
+        let _ = fs::remove_file(&installer_path);
+        return Err(format!("Could not save Fabric installer: {error}"));
+    }
+    drop(installer_file);
     let launch_result = Command::new("java")
         .arg("-jar").arg(&installer_path).arg("client")
         .arg("-dir").arg(&game_dir)
@@ -212,8 +231,15 @@ async fn install_fabric(game_version: String, loader_version: Option<String>) ->
     let _ = fs::remove_file(&installer_path);
     let output = launch_result.map_err(|e| format!("Could not start Fabric installer: {e}"))?;
     if !output.status.success() {
-        let detail = String::from_utf8_lossy(&output.stderr);
-        return Err(format!("Fabric installation failed: {}", detail.lines().last().unwrap_or("installer exited unsuccessfully")));
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let detail = if !stderr.trim().is_empty() { stderr.trim() } else { stdout.trim() };
+        let detail: String = detail.chars().take(500).collect();
+        return Err(if detail.is_empty() {
+            "Fabric installation failed: the installer exited unsuccessfully without diagnostic output.".into()
+        } else {
+            format!("Fabric installation failed: {detail}")
+        });
     }
     Ok(format!("Fabric Loader {loader} installed for Minecraft {game_version} in {}", game_dir.display()))
 }
