@@ -62,12 +62,20 @@ public final class HyPeRMenuScreen extends Screen {
     }
 
     private void drawHudWidget(DrawContext context, String name, String sample, int accent) {
-        int x = HyPeRClient.getHudX(name);
-        int y = HyPeRClient.getHudY(name);
+        int x = getWidgetX(name);
+        int y = getWidgetY(name);
         int w = getWidgetWidth(name);
         context.fill(x, y, x + w, y + 22, 0xCC21182D);
         context.fill(x, y, x + 3, y + 22, accent);
         context.drawTextWithShadow(textRenderer, sample, x + 9, y + 7, 0xFFFFFFFF);
+    }
+
+    private int getWidgetX(String name) {
+        return Math.max(0, Math.min(HyPeRClient.getHudX(name), Math.max(0, width - getWidgetWidth(name))));
+    }
+
+    private int getWidgetY(String name) {
+        return Math.max(0, Math.min(HyPeRClient.getHudY(name), Math.max(0, height - 22)));
     }
 
     private int getWidgetWidth(String name) {
@@ -84,8 +92,8 @@ public final class HyPeRMenuScreen extends Screen {
         if (page == 1 && button == 0) {
             String[] names = {"FPS Counter", "Coordinates", "Keystrokes"};
             for (String name : names) {
-                int x = HyPeRClient.getHudX(name);
-                int y = HyPeRClient.getHudY(name);
+                int x = getWidgetX(name);
+                int y = getWidgetY(name);
                 int w = getWidgetWidth(name);
                 if (mouseX >= x && mouseX <= x + w && mouseY >= y && mouseY <= y + 22) {
                     dragging = name;
