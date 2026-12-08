@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Activity, Box, ChevronDown, CircleHelp, Compass, Download, Gamepad2, Gauge, Globe2, LayoutDashboard, Newspaper, Play, Plus, Search, Settings, ShieldCheck, SlidersHorizontal, Sparkles, UserRound, Wifi } from "lucide-react";
+import { Activity, Box, ChevronDown, CircleHelp, Compass, Download, Gamepad2, Gauge, Globe2, LayoutDashboard, Newspaper, Play, Plus, Search, Settings, ShieldCheck, SlidersHorizontal, Sparkles, UserRound, Wifi, ScrollText } from "lucide-react";
 
-type Page = "Home" | "Mods" | "Modpacks" | "Servers" | "Profiles" | "Settings";
+type Page = "Home" | "Mods" | "Modpacks" | "Servers" | "Profiles" | "Settings" | "Credits";
 const nav: { name: Page; icon: typeof LayoutDashboard }[] = [
   { name: "Home", icon: LayoutDashboard }, { name: "Mods", icon: Box },
   { name: "Modpacks", icon: Download }, { name: "Servers", icon: Globe2 },
-  { name: "Profiles", icon: UserRound }, { name: "Settings", icon: Settings }
+  { name: "Profiles", icon: UserRound }, { name: "Settings", icon: Settings }, { name: "Credits", icon: ScrollText }
 ];
 const mods = [
   { name: "Sodium", desc: "Rendering engine optimization", tag: "Performance", enabled: true },
@@ -57,7 +57,7 @@ export default function App() {
         {page === "Modpacks" && <PagePlaceholder icon={<Download/>} title="Modpacks" desc="Import, export, and manage complete modded Minecraft setups." action="Import modpack" onAction={() => setNotice("Modpack import will be enabled with the profile and file validation service.")}/>}
         {page === "Servers" && <PagePlaceholder icon={<Compass/>} title="Server browser" desc="Keep your favorite worlds close. Add servers and launch directly into multiplayer." action="Add server" onAction={() => setNotice("Server management is not connected to persistent storage yet.")}/>}
         {page === "Profiles" && <PagePlaceholder icon={<UserRound/>} title="Game profiles" desc="Keep separate versions, mods, memory settings, and worlds organized." action="Create profile" onAction={() => setNotice("Profile creation and isolated game directories are planned.")}/>}
-        {page === "Settings" && <SetupPage version={version} onNotice={setNotice}/> }
+        {page === "Settings" && <SetupPage version={version} onNotice={setNotice}/> }\n        {page === "Credits" && <CreditsPage/>}
         <div className="notice-bar"><Activity size={15}/><span>{notice}</span><button onClick={() => setNotice("Launcher interface ready. Game installation is not configured yet.")}>Dismiss</button></div>
         <footer><span>HyPeR Client <b>•</b> Built for your next adventure.</span><span><span className="green-dot"/> All systems nominal</span></footer>
       </div>
@@ -106,4 +106,30 @@ function SetupPage({version,onNotice}:{version:string,onNotice:(message:string)=
 
 function PagePlaceholder({icon,title,desc,action,onAction}:{icon:React.ReactNode,title:string,desc:string,action:string,onAction:()=>void}) {
  return <div className="placeholder"><div className="placeholder-icon">{icon}</div><div className="eyebrow">HYPER WORKSPACE</div><h1>{title}</h1><p>{desc}</p><button className="primary-small" onClick={onAction}><Plus size={16}/>{action}</button><div className="placeholder-note"><Newspaper size={16}/> This section is part of the launcher foundation. Backend integration is next.</div></div>;
+}
+
+function CreditsPage() {
+  const items = [
+    { name: "Tauri", detail: "Desktop application framework", url: "https://tauri.app/", license: "MIT / Apache-2.0" },
+    { name: "React", detail: "User interface library", url: "https://react.dev/", license: "MIT" },
+    { name: "Vite", detail: "Frontend build tooling", url: "https://vite.dev/", license: "MIT" },
+    { name: "TypeScript", detail: "Typed JavaScript tooling", url: "https://www.typescriptlang.org/", license: "Apache-2.0" },
+    { name: "Lucide", detail: "Interface icon library", url: "https://lucide.dev/", license: "ISC" },
+    { name: "Fabric", detail: "Minecraft modding toolchain", url: "https://fabricmc.net/", license: "See upstream project licenses" },
+    { name: "Modrinth", detail: "Mod discovery and distribution platform", url: "https://modrinth.com/", license: "Platform and project-specific terms apply" }
+  ];
+  return <div className="placeholder">
+    <div className="placeholder-icon"><ScrollText/></div>
+    <div className="eyebrow">OPEN-SOURCE ATTRIBUTION</div>
+    <h1>Credits <span>& acknowledgements</span></h1>
+    <p>HyPeR Client is built with the help of these projects and communities. Their names and trademarks belong to their respective owners.</p>
+    <div className="mod-list">
+      {items.map(item => <div className="mod-row" key={item.name}>
+        <div className="mod-symbol"><Globe2 size={19}/></div>
+        <div className="mod-copy"><b>{item.name}</b><span>{item.detail} · {item.license}</span></div>
+        <a className="tag" href={item.url} target="_blank" rel="noreferrer">Website ↗</a>
+      </div>)}
+    </div>
+    <div className="placeholder-note"><ShieldCheck size={16}/> Minecraft is a trademark of Mojang Studios. HyPeR Client is an independent, unofficial project and is not affiliated with or endorsed by Mojang or Microsoft. Third-party mods remain subject to their own licenses and terms.</div>
+  </div>;
 }
