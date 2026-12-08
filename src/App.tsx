@@ -112,6 +112,7 @@ function PagePlaceholder({icon,title,desc,action,onAction}:{icon:React.ReactNode
 
 function CreditsPage() {
   const items = [
+    { name: "ChatGPT (OpenAI)", detail: "Primary AI coding assistant used for project-specific code, scripts, configuration, and documentation", url: "https://chatgpt.com/", license: "AI development attribution" },
     { name: "Tauri", detail: "Desktop application framework", url: "https://tauri.app/", license: "MIT / Apache-2.0" },
     { name: "React", detail: "User interface library", url: "https://react.dev/", license: "MIT" },
     { name: "Vite", detail: "Frontend build tooling", url: "https://vite.dev/", license: "MIT" },
@@ -132,6 +133,6 @@ function CreditsPage() {
         <a className="tag" href={item.url} target="_blank" rel="noreferrer">Website ↗</a>
       </div>)}
     </div>
-    <div className="placeholder-note"><ShieldCheck size={16}/> Minecraft is a trademark of Mojang Studios. HyPeR Client is an independent, unofficial project and is not affiliated with or endorsed by Mojang or Microsoft. Third-party mods remain subject to their own licenses and terms.</div>
+    <div className="placeholder-note"><ShieldCheck size={16}/> Project code and scripts were developed with assistance from ChatGPT (OpenAI). Third-party tools retain their own authorship and licenses. Contact the maintainer on Discord: hyper.cs. Minecraft is a trademark of Mojang Studios. HyPeR Client is independent and unofficial, not affiliated with or endorsed by Mojang or Microsoft. Third-party mods remain subject to their own licenses and terms.</div>
   </div>;
 }
