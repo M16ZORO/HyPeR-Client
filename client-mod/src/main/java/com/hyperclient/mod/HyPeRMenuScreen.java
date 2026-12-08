@@ -64,10 +64,19 @@ public final class HyPeRMenuScreen extends Screen {
     private void drawHudWidget(DrawContext context, String name, String sample, int accent) {
         int x = HyPeRClient.getHudX(name);
         int y = HyPeRClient.getHudY(name);
-        int w = textRenderer.getWidth(sample) + 18;
+        int w = getWidgetWidth(name);
         context.fill(x, y, x + w, y + 22, 0xCC21182D);
         context.fill(x, y, x + 3, y + 22, accent);
         context.drawTextWithShadow(textRenderer, sample, x + 9, y + 7, 0xFFFFFFFF);
+    }
+
+    private int getWidgetWidth(String name) {
+        String sample = switch (name) {
+            case "Coordinates" -> "XYZ: 120 64 -32";
+            case "Keystrokes" -> "W   A   S   D";
+            default -> "FPS: 144";
+        };
+        return textRenderer.getWidth(sample) + 18;
     }
 
     @Override
@@ -77,7 +86,7 @@ public final class HyPeRMenuScreen extends Screen {
             for (String name : names) {
                 int x = HyPeRClient.getHudX(name);
                 int y = HyPeRClient.getHudY(name);
-                int w = name.equals("Coordinates") ? 135 : 90;
+                int w = getWidgetWidth(name);
                 if (mouseX >= x && mouseX <= x + w && mouseY >= y && mouseY <= y + 22) {
                     dragging = name;
                     dragOffsetX = (int) mouseX - x;
@@ -92,8 +101,8 @@ public final class HyPeRMenuScreen extends Screen {
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
         if (page == 1 && dragging != null && button == 0) {
-            int x = (int) mouseX - dragOffsetX;
-            int y = (int) mouseY - dragOffsetY;
+            int x = Math.max(0, Math.min((int) mouseX - dragOffsetX, Math.max(0, width - getWidgetWidth(dragging))));
+            int y = Math.max(0, Math.min((int) mouseY - dragOffsetY, Math.max(0, height - 22)));
             HyPeRClient.setHudPosition(dragging, x, y);
             return true;
         }
@@ -102,7 +111,10 @@ public final class HyPeRMenuScreen extends Screen {
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        if (button == 0) dragging = null;
+        if (button == 0 && dragging != null) {
+            dragging = null;
+            HyPeRClient.saveHudSettings();
+        }
         return super.mouseReleased(mouseX, mouseY, button);
     }
 
