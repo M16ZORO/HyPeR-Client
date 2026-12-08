@@ -75,5 +75,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: HyPeR-Client-Fabric-Mod-1.21.4
-          path: client-mod/build/libs/*-*.jar
+          path: |
+            client-mod/build/libs/hyper-client-mod-*.jar
+            !client-mod/build/libs/*-sources.jar
           if-no-files-found: error
