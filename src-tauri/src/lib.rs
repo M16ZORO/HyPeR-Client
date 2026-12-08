@@ -3,7 +3,7 @@ use serde_json::Value;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![app_status, fetch_minecraft_manifest])
+        .invoke_handler(tauri::generate_handler![app_status, fetch_minecraft_manifest, search_modrinth_mods])
         .run(tauri::generate_context!())
         .expect("error while running HyPeR Client");
 }
@@ -36,4 +36,32 @@ async fn fetch_minecraft_manifest() -> Result<Value, String> {
         .json::<Value>()
         .await
         .map_err(|e| format!("Mojang returned invalid version metadata: {e}"))
+}
+
+
+/// Searches Modrinth's public project index for Minecraft mods.
+#[tauri::command]
+async fn search_modrinth_mods(query: String, game_version: Option<String>, loader: Option<String>) -> Result<Value, String> {
+    let client = reqwest::Client::builder()
+        .user_agent("HyPeR-Client/0.1.0 (launcher)")
+        .build()
+        .map_err(|e| format!("Could not initialize network client: {e}"))?;
+    let mut params: Vec<(String, String)> = vec![
+        ("query".into(), query),
+        ("limit".into(), "20".into()),
+        ("facets".into(), r#"[["project_type:mod"]]"#.into()),
+    ];
+    if let Some(version) = game_version.filter(|v| !v.is_empty()) {
+        params.push(("versions".into(), format!("[\\"{}\\"]", version)));
+    }
+    if let Some(loader) = loader.filter(|v| !v.is_empty()) {
+        params.push(("facets".into(), format!(r#"[["project_type:mod"],["categories:{}"]]"#, loader)));
+    }
+    let response = client.get("https://api.modrinth.com/v2/search")
+        .query(&params).send().await
+        .map_err(|e| format!("Could not reach Modrinth: {e}"))?;
+    if !response.status().is_success() {
+        return Err(format!("Modrinth returned HTTP {}", response.status()));
+    }
+    response.json::<Value>().await.map_err(|e| format!("Invalid Modrinth response: {e}"))
 }
