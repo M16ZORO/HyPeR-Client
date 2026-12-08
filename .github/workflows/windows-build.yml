@@ -7,7 +7,6 @@ on:
       - "src/**"
       - "src-tauri/**"
       - "package.json"
-      - "package-lock.json"
       - "vite.config.ts"
       - ".github/workflows/windows-build.yml"
 permissions:
@@ -20,12 +19,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: npm
       - uses: dtolnay/rust-toolchain@stable
-      - name: Install WebView2
-        run: choco install webview2-runtime -y
       - name: Install dependencies
-        run: npm ci
+        run: npm install
       - name: Build Windows installer
         run: npm run tauri -- build
       - name: Upload installer
