@@ -4,9 +4,9 @@ Thanks for your interest in helping build HyPeR Client! The project welcomes con
 
 ## Contact the developer
 
-**Discord username:** `[DEVELOPER: ADD YOUR EXACT DISCORD USERNAME HERE]`
+**Discord username:** `hyper.cs`
 
-The maintainer's Discord username will be filled in before the public contribution announcement. Please do not guess or impersonate the maintainer's account.
+This is the maintainer's contact username. Please contact them there for contribution coordination and project questions.
 
 ## Ways to help
 
