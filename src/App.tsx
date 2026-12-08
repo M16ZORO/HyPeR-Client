@@ -196,8 +196,8 @@ function SetupPage({version,onNotice}:{version:string,onNotice:(message:string)=
   const [busy,setBusy] = useState(false);
   const [fabric,setFabric] = useState("Not installed");
   useEffect(() => {
-    invoke<{available:boolean;version:string}>("detect_java")
-      .then(v => setJava(v.version))
+    invoke<{available:boolean;version:string;major:number}>("detect_java")
+      .then(v => setJava(v.version + " (Java " + v.major + ")"))
       .catch(e => setJava(String(e)));
     invoke<string>("get_game_directory")
       .then(setGameDir)
