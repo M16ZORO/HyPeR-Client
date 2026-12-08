@@ -74,4 +74,4 @@ Contribution instructions and both contact details are in [CONTRIBUTING.md](CONT
 
 ## Licensing
 
-Before incorporating third-party launcher code, each dependency and source component will be reviewed for license compatibility. Any GPL-derived component will retain its required notices and corresponding source obligations. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+A top-level project license has not yet been selected, so do not assume the project source is licensed for reuse until the maintainer adds a `LICENSE` file. The maintainer must choose the project's license before a stable public release. Before incorporating third-party launcher code, each dependency and source component will be reviewed for license compatibility. Any GPL-derived component will retain its required notices and corresponding source obligations. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
