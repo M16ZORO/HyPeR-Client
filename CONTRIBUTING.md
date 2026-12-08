@@ -4,9 +4,10 @@ Thanks for your interest in helping build HyPeR Client! The project welcomes con
 
 ## Contact the developer
 
-**Discord username:** `hyper.cs`
+- **Discord:** `hyper.cs`
+- **Reddit:** [u/ITACHI_0112](https://www.reddit.com/user/ITACHI_0112/)
 
-This is the maintainer's contact username. Please contact them there for contribution coordination and project questions.
+Please contact the maintainer through either platform for contribution coordination and project questions.
 
 ## Ways to help
 
@@ -30,4 +31,4 @@ This is the maintainer's contact username. Please contact them there for contrib
 
 HyPeR Client is in early development. Some launcher screens and features are prototypes; a successful CI build does not prove that Minecraft can yet be authenticated, installed, or launched end to end.
 
-The repository is currently private while the maintainer prepares it for public release. Issues and pull requests can be opened once the repository is public.
+Contributions, testing, and constructive feedback are welcome. Please do not share secrets or private account information in issues or pull requests.
