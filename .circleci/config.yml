@@ -1,0 +1,37 @@
+version: 2.1
+
+jobs:
+  windows-installer:
+    machine:
+      image: windows-server-2022-gui:current
+    resource_class: windows.medium
+    steps:
+      - checkout
+      - run:
+          name: Install build tools and build HyPeR Client
+          shell: powershell.exe -ExecutionPolicy Bypass
+          command: |
+            $ErrorActionPreference = "Stop"
+            choco install nodejs-lts rustup.install nsis -y --no-progress
+            $env:PATH = "$env:ProgramFiles\nodejs;$env:USERPROFILE\.cargo\bin;$env:PATH"
+            if (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
+              throw "Node.js/npm installation failed."
+            }
+            if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
+              $rustup = Join-Path $env:USERPROFILE ".cargo\bin\rustup.exe"
+              if (Test-Path $rustup) { & $rustup toolchain install stable }
+              $env:PATH = "$env:USERPROFILE\.cargo\bin;$env:PATH"
+            }
+            rustup default stable
+            rustup target add x86_64-pc-windows-msvc
+            npm install
+            npm run build
+            npm run tauri -- build
+      - store_artifacts:
+          path: src-tauri/target/release/bundle/nsis
+          destination: windows-installer
+
+workflows:
+  build:
+    jobs:
+      - windows-installer
