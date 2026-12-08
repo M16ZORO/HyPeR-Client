@@ -14,6 +14,7 @@ import java.util.Map;
 public final class HyPeRClient implements ClientModInitializer {
     private static KeyBinding openMenu;
     private static final Map<String, Boolean> MODULES = new LinkedHashMap<>();
+    private static final Map<String, int[]> HUD_POSITIONS = new LinkedHashMap<>();
 
     static {
         MODULES.put("Keystrokes", true);
@@ -22,6 +23,9 @@ public final class HyPeRClient implements ClientModInitializer {
         MODULES.put("Coordinates", false);
         MODULES.put("Armor Status", false);
         MODULES.put("Potion Effects", false);
+        HUD_POSITIONS.put("FPS Counter", new int[]{8, 8});
+        HUD_POSITIONS.put("Coordinates", new int[]{8, 22});
+        HUD_POSITIONS.put("Keystrokes", new int[]{8, 36});
     }
 
     public static boolean isModuleEnabled(String name) {
