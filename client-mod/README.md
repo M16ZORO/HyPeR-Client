@@ -15,3 +15,9 @@ The Windows CI pipeline builds this project separately and publishes the mod JAR
 - HUD editor with draggable widgets and saved positions.
 - Settings are stored per Minecraft instance.
 - Original HyPeR branding and implementation; no copied Lunar Client assets or proprietary code.
+
+## Development attribution
+
+This project-specific code and documentation were developed with assistance from **ChatGPT by OpenAI** as the primary AI coding assistant. Third-party tools and libraries remain the work of their respective maintainers; see the repository's [CREDITS.md](../CREDITS.md) and [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
+
+Want to help? Contact the project maintainer on Discord: **`hyper.cs`**. See [CONTRIBUTING.md](../CONTRIBUTING.md).
