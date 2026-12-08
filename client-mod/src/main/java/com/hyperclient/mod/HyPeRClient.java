@@ -41,7 +41,9 @@ public final class HyPeRClient implements ClientModInitializer {
     }
 
     public static void toggleModule(String name) {
+        if (!MODULES.containsKey(name)) return;
         MODULES.put(name, !isModuleEnabled(name));
+        saveHudPositions();
     }
 
     public static int getHudX(String name) {
@@ -76,6 +78,16 @@ public final class HyPeRClient implements ClientModInitializer {
         if (!Files.isRegularFile(config)) return;
         try {
             JsonObject root = JsonParser.parseString(Files.readString(config)).getAsJsonObject();
+            JsonElement modulesElement = root.get("modules");
+            if (modulesElement != null && modulesElement.isJsonObject()) {
+                JsonObject modules = modulesElement.getAsJsonObject();
+                MODULES.forEach((name, enabled) -> {
+                    JsonElement value = modules.get(name);
+                    if (value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isBoolean()) {
+                        MODULES.put(name, value.getAsBoolean());
+                    }
+                });
+            }
             for (String name : HUD_POSITIONS.keySet()) {
                 JsonElement value = root.get(name);
                 if (value == null || !value.isJsonObject()) continue;
@@ -93,6 +105,9 @@ public final class HyPeRClient implements ClientModInitializer {
 
     private static void saveHudPositions() {
         JsonObject root = new JsonObject();
+        JsonObject modules = new JsonObject();
+        MODULES.forEach((name, enabled) -> modules.addProperty(name, enabled));
+        root.add("modules", modules);
         HUD_POSITIONS.forEach((name, position) -> {
             JsonObject value = new JsonObject();
             value.addProperty("x", position[0]);
