@@ -39,7 +39,7 @@ jobs:
             $env:PATH = "$env:ProgramFiles\nodejs;$env:USERPROFILE\.cargo\bin;$env:PATH"
             if (Test-Path node_modules) { Remove-Item node_modules -Recurse -Force }
             npm cache verify
-            npm install --no-audit --no-fund
+            npm ci --no-audit --no-fund
             if ($LASTEXITCODE -ne 0) { throw "npm install failed with exit code $LASTEXITCODE." }
       - run:
           name: TypeScript and Vite production build
@@ -59,7 +59,7 @@ jobs:
             if (-not $vsPath) { throw "Visual Studio C++ x64/x86 build tools are not installed on the runner." }
             $vsDevCmd = Join-Path $vsPath "Common7\Tools\VsDevCmd.bat"
             if (-not (Test-Path $vsDevCmd)) { throw "VsDevCmd.bat was not found in the Visual Studio installation." }
-            $testCommand = 'call "' + $vsDevCmd + '" -arch=amd64 -host_arch=amd64 && cargo test --manifest-path src-tauri/Cargo.toml'
+            $testCommand = 'call "' + $vsDevCmd + '" -arch=amd64 -host_arch=amd64 && cargo test --manifest-path src-tauri/Cargo.toml --locked'
             & cmd.exe /d /s /c $testCommand
             if ($LASTEXITCODE -ne 0) { throw "Rust unit tests failed with exit code $LASTEXITCODE." }
       - run:
