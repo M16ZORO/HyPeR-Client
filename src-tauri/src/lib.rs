@@ -8,6 +8,7 @@ pub fn run() {
             app_status,
             fetch_minecraft_manifest,
             search_modrinth_mods,
+            install_modrinth_mod,
             detect_java,
             get_game_directory,
             install_fabric
@@ -47,6 +48,56 @@ async fn search_modrinth_mods(query: String, game_version: Option<String>, loade
         .map_err(|e| format!("Could not reach Modrinth: {e}"))?;
     if !response.status().is_success() { return Err(format!("Modrinth returned HTTP {}", response.status())); }
     response.json::<Value>().await.map_err(|e| format!("Invalid Modrinth response: {e}"))
+}
+
+#[tauri::command]
+async fn install_modrinth_mod(project_id: String, game_version: String, loader: String) -> Result<String, String> {
+    if project_id.is_empty() || project_id.len() > 64 || !project_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+        return Err("Invalid Modrinth project identifier.".into());
+    }
+    if !safe_version(&game_version) || !matches!(loader.as_str(), "fabric" | "quilt" | "forge" | "neoforge") {
+        return Err("Invalid game version or mod loader.".into());
+    }
+
+    let client = http_client()?;
+    let response: Value = client.get(format!("https://api.modrinth.com/v2/project/{project_id}/version"))
+        .query(&[("game_versions", format!("[\\"{game_version}\\"]")), ("loaders", format!("[\\"{loader}\\"]"))])
+        .send().await.map_err(|e| format!("Could not reach Modrinth: {e}"))?
+        .error_for_status().map_err(|e| format!("Modrinth version lookup failed: {e}"))?
+        .json().await.map_err(|e| format!("Invalid Modrinth version response: {e}"))?;
+
+    let versions = response.as_array().ok_or("Modrinth returned no compatible versions")?;
+    let file = versions.iter().find_map(|v| v["files"].as_array()?.iter()
+        .find(|f| f["primary"] == true).or_else(|| v["files"].as_array()?.first()));
+    let file = file.ok_or("No downloadable file is available for this game version and loader")?;
+    let filename = file["filename"].as_str().ok_or("Modrinth file has no filename")?;
+    if filename.is_empty() || filename.len() > 180 || filename.contains('/') || filename.contains('\\\\') || filename == "." || filename == ".." {
+        return Err("Modrinth returned an unsafe filename.".into());
+    }
+    let url = file["url"].as_str().ok_or("Modrinth file has no download URL")?;
+    if !url.starts_with("https://cdn.modrinth.com/") {
+        return Err("Modrinth returned an unexpected download host.".into());
+    }
+    let bytes = client.get(url).send().await.map_err(|e| format!("Mod download failed: {e}"))?
+        .error_for_status().map_err(|e| format!("Mod download returned an error: {e}"))?
+        .bytes().await.map_err(|e| format!("Could not read mod download: {e}"))?;
+    if bytes.is_empty() || bytes.len() > 200 * 1024 * 1024 {
+        return Err("Downloaded mod file is empty or exceeds the 200 MB safety limit.".into());
+    }
+
+    let mods_dir = PathBuf::from(get_game_directory()?).join("mods");
+    fs::create_dir_all(&mods_dir).map_err(|e| format!("Could not create mods directory: {e}"))?;
+    let destination = mods_dir.join(filename);
+    if destination.exists() {
+        return Err(format!("{filename} is already installed."));
+    }
+    let temp = mods_dir.join(format!(".{filename}.download"));
+    fs::write(&temp, &bytes).map_err(|e| format!("Could not save mod file: {e}"))?;
+    fs::rename(&temp, &destination).map_err(|e| {
+        let _ = fs::remove_file(&temp);
+        format!("Could not finish installing mod: {e}")
+    })?;
+    Ok(format!("Installed {filename} to {}", mods_dir.display()))
 }
 
 #[tauri::command]
