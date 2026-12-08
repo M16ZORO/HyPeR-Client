@@ -209,9 +209,11 @@ async fn install_fabric(game_version: String, loader_version: Option<String>) ->
         .send().await.map_err(|e| format!("Could not reach Fabric installer metadata: {e}"))?
         .error_for_status().map_err(|e| format!("Fabric installer metadata failed: {e}"))?
         .json().await.map_err(|e| format!("Invalid Fabric installer metadata: {e}"))?;
-    let installer = installer_versions.as_array().and_then(|a| a.first())
-        .and_then(|v| v["version"].as_str()).filter(|v| safe_version(v))
-        .ok_or("Fabric did not publish a valid installer version")?;
+    let installer = installer_versions.as_array()
+        .and_then(|versions| versions.iter().find(|version| version["stable"] == true))
+        .and_then(|version| version["version"].as_str())
+        .filter(|version| safe_version(version))
+        .ok_or("Fabric did not publish a valid stable installer version")?;
     let url = format!("https://maven.fabricmc.net/net/fabricmc/fabric-installer/{installer}/fabric-installer-{installer}.jar");
     let mut response = client.get(url).send().await
         .map_err(|e| format!("Could not download Fabric installer: {e}"))?
