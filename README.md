@@ -2,40 +2,43 @@
 
 A Windows-first Minecraft: Java Edition launcher and client with an original dark purple/black interface.
 
-## Project goals
+## Current development status
 
-- Windows 10 and Windows 11 support.
-- Official Microsoft account sign-in; credentials are entered only on Microsoft's sign-in pages.
-- Minecraft Java version discovery and installation using official version metadata.
-- Isolated game instances and profiles.
-- Fabric loader support, with other loaders evaluated incrementally.
-- Modrinth-powered mod discovery and dependency-aware installation.
-- Modpacks, server shortcuts, and profile management.
-- Skin preview and a polished launcher dashboard.
-- A separate Fabric client-side mod for the in-game HUD/mod menu (Right Shift), draggable HUD widgets, and per-feature settings.
-- A reproducible Windows installer and automated build checks.
+An early-access Windows NSIS installer has been produced by CircleCI. This is a development build, not a finished public release. A successful CI run proves only the checks and packaging steps that actually ran; the installer still needs an installation and gameplay test on a Windows PC.
+
+### Implemented foundation
+
+- Tauri 2 desktop shell with a React, TypeScript, and Vite interface.
+- Official Mojang Minecraft version-manifest retrieval.
+- Modrinth mod search and single-JAR installation with compatibility filtering, filename validation, download-size limits, and SHA-512 verification.
+- Java runtime detection and default Minecraft game-directory discovery.
+- Fabric installer download and invocation for the selected Minecraft version.
+- Separate Fabric client mod with Right Shift menu, FPS/coordinates/keystrokes HUD, draggable HUD positions, and persisted module/HUD settings.
+- Windows NSIS installer packaging and third-party attribution notices.
+
+### Not yet complete
+
+- Microsoft OAuth and Minecraft Services authentication.
+- Full Minecraft version installation: client, libraries, assets, natives, and compatible Java runtime provisioning.
+- Launching Minecraft with authenticated game arguments and monitoring its process.
+- Truly isolated profiles with per-profile versions, mods, memory settings, and game directories.
+- Dependency-aware Modrinth installation and modpack import/export.
+- Persistent server management, skin preview, and broader in-game module settings.
+- End-to-end install, launch, gameplay, update, and uninstall testing on Windows 10 and 11.
+
+## Build and validation
+
+The Windows CircleCI pipeline builds the frontend, runs Rust unit tests, builds the Fabric client mod, and packages the Windows NSIS installer. A green pipeline is not a substitute for testing the installer and launching Minecraft on a real Windows machine.
 
 ## Security and compatibility
 
-HyPeR Client will not collect Microsoft passwords, bypass Microsoft authentication, or bundle pirated game files. Users must own Minecraft: Java Edition and sign in through the official Microsoft flow.
+HyPeR Client will not collect Microsoft passwords, bypass Microsoft authentication, or bundle pirated game files. Users must own Minecraft: Java Edition and sign in through Microsoft's official authentication flow.
 
 The launcher will use official Minecraft metadata and verify downloaded files where checksums are provided. Existing game data must not be deleted during updates or migrations without explicit user confirmation.
 
-## Development status
-
-This repository was just initialized. No production launcher or installer is available yet. Features will be implemented and tested in stages; a successful CI build is not by itself proof that Minecraft launches correctly.
-
-## Planned components
-
-- `launcher/` — desktop launcher application and UI.
-- `game-agent/` — Minecraft version resolution, runtime provisioning, and process launch.
-- `client-mod/` — Fabric in-game HUD and mod menu.
-- `packaging/` — Windows installer configuration.
-- `.github/workflows/` — Windows build and validation workflows.
-
 ## Licensing
 
-Before incorporating third-party launcher code, each dependency and source component will be reviewed for license compatibility. Any GPL-derived component will retain its required notices and corresponding source obligations.
+Before incorporating third-party launcher code, each dependency and source component will be reviewed for license compatibility. Any GPL-derived component will retain its required notices and corresponding source obligations. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Contributions
 
