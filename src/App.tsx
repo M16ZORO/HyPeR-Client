@@ -39,7 +39,13 @@ export default function App() {
     invoke<{latest?: {release?: string}; versions?: {id?: string; type?: string}[]}>("fetch_minecraft_manifest")
       .then(data => {
         const ids = (data.versions ?? []).filter(v => v.id && v.type === "release").map(v => v.id as string);
-        if (ids.length) { setVersions(ids); setVersion(data.latest?.release ?? ids[0]); setManifestState("Official Mojang version list loaded."); }
+        if (ids.length) {
+          setVersions(ids);
+          const latest = data.latest?.release ?? ids[0];
+          setVersion(latest);
+          setProfiles(current => current.map(p => p.id === selectedProfileId ? { ...p, version: latest } : p));
+          setManifestState("Official Mojang version list loaded.");
+        }
         else setManifestState("Mojang returned no release versions.");
       })
       .catch(() => setManifestState("Could not load Mojang version list. Check your internet connection."));
