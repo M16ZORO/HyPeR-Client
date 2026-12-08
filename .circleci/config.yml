@@ -121,7 +121,7 @@ jobs:
             gradle --no-daemon -p client-mod build
             if ($LASTEXITCODE -ne 0) { throw "Fabric client mod build failed with exit code $LASTEXITCODE." }
       - store_artifacts:
-          path: client-mod/build/libs
+          path: client-mod/build/libs/hyper-client-mod-0.1.0.jar
           destination: fabric-client-mod
       - run:
           name: Build Windows desktop installer
