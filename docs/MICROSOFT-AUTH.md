@@ -5,11 +5,11 @@ HyPeR Client uses Microsoft's official OAuth device-code flow. It must never ask
 ## Required app registration
 
 1. Open the Microsoft Entra admin center: https://entra.microsoft.com/
-2. Register a public-client application for the launcher.
-3. Enable **Allow public client flows**.
-4. Add the device-code/public-client redirect support required by Microsoft's device authorization flow.
-5. Copy the Application (client) ID.
-6. Configure that ID as the launcher's public OAuth client ID before enabling sign-in.
+2. Register an application and choose **Personal Microsoft accounts** as a supported account type (or include personal Microsoft accounts if the registration also needs organizational accounts).
+3. Open **Authentication** and set **Allow public client flows** to **Yes**.
+4. Do **not** add a redirect URI for this device-code flow; Microsoft's device-code flow does not use one.
+5. Copy the Application (client) ID from the app registration overview.
+6. Configure that public client ID as \`VITE_MICROSOFT_CLIENT_ID\` before building the launcher.
 
 The client ID is an application identifier, not a password. Do not put a client secret in the desktop app. A desktop public client cannot safely keep a client secret.
 
