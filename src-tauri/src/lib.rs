@@ -1,5 +1,5 @@
 use serde_json::Value;
-use std::{env, fs, path::PathBuf, process::Command};
+use std::{env, fs, path::PathBuf, process::Command, time::Duration};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -193,6 +193,9 @@ fn safe_version(value: &str) -> bool {
 }
 
 fn http_client() -> Result<reqwest::Client, String> {
-    reqwest::Client::builder().user_agent("HyPeR-Client/0.2.0 (Minecraft launcher)")
+    reqwest::Client::builder()
+        .user_agent("HyPeR-Client/0.2.0 (Minecraft launcher)")
+        .connect_timeout(Duration::from_secs(10))
+        .timeout(Duration::from_secs(60))
         .build().map_err(|e| format!("Could not initialize network client: {e}"))
 }
