@@ -1,3 +1,4 @@
+// HyPeR Client project code/configuration developed with assistance from ChatGPT (OpenAI). Third-party tools retain their own authorship and licenses.
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Activity, Box, ChevronDown, CircleHelp, Compass, Download, Gamepad2, Gauge, Globe2, LayoutDashboard, Newspaper, Play, Plus, Search, Settings, ShieldCheck, SlidersHorizontal, Sparkles, UserRound, Wifi, ScrollText } from "lucide-react";
