@@ -57,7 +57,8 @@ export default function App() {
         {page === "Modpacks" && <PagePlaceholder icon={<Download/>} title="Modpacks" desc="Import, export, and manage complete modded Minecraft setups." action="Import modpack" onAction={() => setNotice("Modpack import will be enabled with the profile and file validation service.")}/>}
         {page === "Servers" && <PagePlaceholder icon={<Compass/>} title="Server browser" desc="Keep your favorite worlds close. Add servers and launch directly into multiplayer." action="Add server" onAction={() => setNotice("Server management is not connected to persistent storage yet.")}/>}
         {page === "Profiles" && <PagePlaceholder icon={<UserRound/>} title="Game profiles" desc="Keep separate versions, mods, memory settings, and worlds organized." action="Create profile" onAction={() => setNotice("Profile creation and isolated game directories are planned.")}/>}
-        {page === "Settings" && <SetupPage version={version} onNotice={setNotice}/> }\n        {page === "Credits" && <CreditsPage/>}
+        {page === "Settings" && <SetupPage version={version} onNotice={setNotice}/> }
+        {page === "Credits" && <CreditsPage/>}
         <div className="notice-bar"><Activity size={15}/><span>{notice}</span><button onClick={() => setNotice("Launcher interface ready. Game installation is not configured yet.")}>Dismiss</button></div>
         <footer><span>HyPeR Client <b>•</b> Built for your next adventure.</span><span><span className="green-dot"/> All systems nominal</span></footer>
       </div>
