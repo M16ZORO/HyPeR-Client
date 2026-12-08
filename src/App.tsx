@@ -41,9 +41,6 @@ export default function App() {
         const ids = (data.versions ?? []).filter(v => v.id && v.type === "release").map(v => v.id as string);
         if (ids.length) {
           setVersions(ids);
-          const latest = data.latest?.release ?? ids[0];
-          setVersion(latest);
-          setProfiles(current => current.map(p => p.id === selectedProfileId ? { ...p, version: latest } : p));
           setManifestState("Official Mojang version list loaded.");
         }
         else setManifestState("Mojang returned no release versions.");
@@ -57,11 +54,15 @@ export default function App() {
   const [enabled, setEnabled] = useState<string[]>(selectedProfile?.enabledMods ?? mods.filter(m => m.enabled).map(m => m.name));
   const profile = selectedProfile?.name ?? "Default";
   useEffect(() => {
+    const active = profiles.find(p => p.id === selectedProfileId);
+    if (!active && profiles.length) {
+      setSelectedProfileId(profiles[0].id);
+      return;
+    }
     try {
       window.localStorage.setItem("hyper-client-profiles-v1", JSON.stringify(profiles));
-      window.localStorage.setItem("hyper-client-selected-profile-v1", selectedProfileId);
+      if (active) window.localStorage.setItem("hyper-client-selected-profile-v1", active.id);
     } catch { setNotice("Could not save profile data in this app session. Check available storage."); }
-    const active = profiles.find(p => p.id === selectedProfileId);
     if (active) {
       setVersion(active.version);
       setEnabled(active.enabledMods);
