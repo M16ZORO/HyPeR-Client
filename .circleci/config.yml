@@ -9,36 +9,49 @@ jobs:
     steps:
       - checkout
       - run:
-          name: Install build tools and build HyPeR Client
+          name: Install Node.js, Rust, and NSIS
           command: |
             $ErrorActionPreference = "Stop"
             choco install nodejs-lts rustup.install nsis -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw "Chocolatey tool installation failed with exit code $LASTEXITCODE." }
+      - run:
+          name: Configure and verify Rust toolchain
+          command: |
+            $ErrorActionPreference = "Stop"
             $env:PATH = "$env:ProgramFiles\nodejs;$env:USERPROFILE\.cargo\bin;$env:PATH"
-            if (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
-              throw "Node.js/npm installation failed."
-            }
-            if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
-              $rustup = Join-Path $env:USERPROFILE ".cargo\bin\rustup.exe"
-              if (Test-Path $rustup) { & $rustup toolchain install stable }
-              $env:PATH = "$env:USERPROFILE\.cargo\bin;$env:PATH"
-            }
-            if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
-              throw "Rust/Cargo installation failed."
-            }
+            if (-not (Get-Command npm -ErrorAction SilentlyContinue)) { throw "npm was not found after Node.js installation." }
+            if (-not (Get-Command rustup -ErrorAction SilentlyContinue)) { throw "rustup was not found after Rust installation." }
             rustup default stable
+            if ($LASTEXITCODE -ne 0) { throw "rustup default stable failed." }
             rustup target add x86_64-pc-windows-msvc
+            if ($LASTEXITCODE -ne 0) { throw "Rust Windows MSVC target installation failed." }
+            node --version
+            npm --version
+            rustc --version
+            cargo --version
+      - run:
+          name: Install frontend dependencies
+          command: |
+            $ErrorActionPreference = "Stop"
+            $env:PATH = "$env:ProgramFiles\nodejs;$env:USERPROFILE\.cargo\bin;$env:PATH"
             if (Test-Path node_modules) { Remove-Item node_modules -Recurse -Force }
             npm cache verify
             npm install --no-audit --no-fund
-            $buildSucceeded = $false
-            for ($attempt = 1; $attempt -le 3; $attempt++) {
-              Write-Host "Frontend build attempt $attempt of 3"
-              npm run build
-              if ($LASTEXITCODE -eq 0) { $buildSucceeded = $true; break }
-              if ($attempt -lt 3) { Start-Sleep -Seconds 10 }
-            }
-            if (-not $buildSucceeded) { throw "Frontend build failed after 3 attempts." }
+            if ($LASTEXITCODE -ne 0) { throw "npm install failed with exit code $LASTEXITCODE." }
+      - run:
+          name: TypeScript and Vite production build
+          command: |
+            $ErrorActionPreference = "Stop"
+            $env:PATH = "$env:ProgramFiles\nodejs;$env:USERPROFILE\.cargo\bin;$env:PATH"
+            npm run build
+            if ($LASTEXITCODE -ne 0) { throw "Frontend production build failed with exit code $LASTEXITCODE." }
+      - run:
+          name: Build Windows desktop installer
+          command: |
+            $ErrorActionPreference = "Stop"
+            $env:PATH = "$env:ProgramFiles\nodejs;$env:USERPROFILE\.cargo\bin;$env:PATH"
             npm run tauri -- build
+            if ($LASTEXITCODE -ne 0) { throw "Tauri Windows installer build failed with exit code $LASTEXITCODE." }
       - store_artifacts:
           path: src-tauri/target/release/bundle/nsis
           destination: windows-installer
