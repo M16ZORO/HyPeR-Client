@@ -4,7 +4,7 @@ A Windows-first Minecraft: Java Edition launcher and client with an original dar
 
 ## Current development status
 
-An early-access Windows NSIS installer has been produced by CircleCI. This is a development build, not a finished public release. A successful CI run proves only the checks and packaging steps that actually ran; the installer still needs an installation and gameplay test on a Windows PC.
+An early-access Windows NSIS installer has been produced by CI. This is a development build, not a finished public release. A successful CI run proves only the checks and packaging steps that actually ran; the installer still needs an installation and gameplay test on a Windows PC.
 
 ### Implemented foundation
 
@@ -28,7 +28,7 @@ An early-access Windows NSIS installer has been produced by CircleCI. This is a 
 
 ## Build and validation
 
-The Windows CI pipeline builds the frontend, runs Rust unit tests, builds the Fabric client mod, and packages the Windows NSIS installer. A green pipeline is not a substitute for testing the installer and launching Minecraft on a real Windows machine.
+The CI pipelines build the frontend, run Rust unit tests, build the Fabric client mod, and package the Windows NSIS installer. A green pipeline is not a substitute for testing the installer and launching Minecraft on a real Windows machine.
 
 ## Security and compatibility
 
@@ -48,9 +48,11 @@ See [CREDITS.md](CREDITS.md) for the fuller development attribution and [THIRD_P
 
 Community help is welcome, including code contributions, testing, bug reports, documentation, UI/UX ideas, and compatibility feedback.
 
-**Want to help?** Contact the developer on Discord: **`hyper.cs`**. Contribution instructions and contact details are in [CONTRIBUTING.md](CONTRIBUTING.md).
+**Want to help?** Contact the maintainer:
+- **Discord:** `hyper.cs`
+- **Reddit:** [u/ITACHI_0112](https://www.reddit.com/user/ITACHI_0112/)
 
-Please read the contribution guide before opening a pull request. The repository is currently private while the maintainer prepares it for public release; it has not been made public yet.
+Contribution instructions and both contact details are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licensing
 
