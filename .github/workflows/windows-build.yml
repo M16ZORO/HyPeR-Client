@@ -21,33 +21,13 @@ jobs:
   frontend-check:
     name: Validate launcher frontend
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Install dependencies and generate npm lockfile
-        run: npm install --no-audit --no-fund
-      - name: Generate Rust dependency lockfile
-        run: cargo generate-lockfile --manifest-path src-tauri/Cargo.toml
-      - name: Commit generated dependency lockfiles
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        shell: bash
-        run: |
-          git fetch origin main
-          git rebase origin/main
-          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-          cargo generate-lockfile --manifest-path src-tauri/Cargo.toml
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package-lock.json src-tauri/Cargo.lock
-          if ! git diff --cached --quiet; then
-            git commit -m "build: add npm and Rust dependency lockfiles"
-            git push origin HEAD:main
-          fi
+      - name: Install locked frontend dependencies
+        run: npm ci --no-audit --no-fund
       - name: TypeScript and Vite production build
         run: npm run build
   desktop:
@@ -60,12 +40,12 @@ jobs:
           node-version: 20
       - uses: dtolnay/rust-toolchain@stable
       - name: Run Rust unit tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml --lib
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib --locked
       - name: Install NSIS
         shell: pwsh
         run: choco install nsis --yes --no-progress
       - name: Install frontend dependencies
-        run: npm install
+        run: npm ci --no-audit --no-fund
       - name: Build NSIS installer
         run: npm run tauri -- build
       - name: Upload Windows installer
