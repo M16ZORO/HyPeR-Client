@@ -308,7 +308,12 @@ fn required_java_major(minecraft_version: &str) -> u32 {
 }
 
 fn safe_version(value: &str) -> bool {
-    !value.is_empty() && value.len() <= 40 && value.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '_')
+    !value.is_empty()
+        && value.len() <= 40
+        && value.as_bytes().first().is_some_and(|byte| byte.is_ascii_alphanumeric())
+        && value.as_bytes().last().is_some_and(|byte| byte.is_ascii_alphanumeric())
+        && !value.contains("..")
+        && value.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '_')
 }
 
 fn safe_mod_filename(filename: &str) -> bool {
@@ -404,9 +409,13 @@ mod tests {
     }
 
     #[test]
-    fn rejects_empty_or_oversized_identifiers() {
+    fn rejects_empty_oversized_or_malformed_identifiers() {
         assert!(!safe_version(""));
         assert!(!safe_version(&"1".repeat(41)));
+        assert!(!safe_version("--option"));
+        assert!(!safe_version(".."));
+        assert!(!safe_version("1..21"));
+        assert!(!safe_version("1.21.4-"));
     }
 
     #[test]
