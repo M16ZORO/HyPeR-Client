@@ -10,24 +10,33 @@
     "frontendDist": "../dist"
   },
   "app": {
-    "windows": [{
-      "title": "HyPeR Client",
-      "width": 1280,
-      "height": 820,
-      "minWidth": 900,
-      "minHeight": 650,
-      "center": true,
-      "resizable": true,
-      "decorations": false,
-      "backgroundColor": "#090711"
-    }],
-    "security": { "csp": null }
+    "windows": [
+      {
+        "title": "HyPeR Client",
+        "width": 1280,
+        "height": 820,
+        "minWidth": 900,
+        "minHeight": 650,
+        "center": true,
+        "resizable": true,
+        "decorations": false,
+        "backgroundColor": "#090711"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; img-src 'self' asset: http://asset.localhost blob: data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; object-src 'none'; frame-ancestors 'none'",
+      "devCsp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost http://localhost:5173 ws://localhost:5173; img-src 'self' asset: http://asset.localhost blob: data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; object-src 'none'; frame-ancestors 'none'"
+    }
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
+    "targets": [
+      "nsis"
+    ],
     "shortDescription": "HyPeR Client Minecraft launcher",
     "longDescription": "A custom Minecraft Java launcher and client.",
-    "icon": ["icons/icon.ico"]
+    "icon": [
+      "icons/icon.ico"
+    ]
   }
 }
