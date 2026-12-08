@@ -27,8 +27,17 @@ jobs:
             }
             rustup default stable
             rustup target add x86_64-pc-windows-msvc
-            npm install
-            npm run build
+            if (Test-Path node_modules) { Remove-Item node_modules -Recurse -Force }
+            npm cache verify
+            npm install --no-audit --no-fund
+            $buildSucceeded = $false
+            for ($attempt = 1; $attempt -le 3; $attempt++) {
+              Write-Host "Frontend build attempt $attempt of 3"
+              npm run build
+              if ($LASTEXITCODE -eq 0) { $buildSucceeded = $true; break }
+              if ($attempt -lt 3) { Start-Sleep -Seconds 10 }
+            }
+            if (-not $buildSucceeded) { throw "Frontend build failed after 3 attempts." }
             npm run tauri -- build
       - store_artifacts:
           path: src-tauri/target/release/bundle/nsis
