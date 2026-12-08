@@ -1,0 +1,74 @@
+trigger:
+  branches:
+    include:
+      - main
+  paths:
+    include:
+      - src/*
+      - src-tauri/*
+      - package.json
+      - package-lock.json
+      - vite.config.ts
+      - azure-pipelines.yml
+
+pr:
+  branches:
+    include:
+      - main
+
+pool:
+  vmImage: windows-latest
+
+steps:
+  - checkout: self
+    clean: true
+
+  - task: NodeTool@0
+    displayName: 'Install Node.js 20'
+    inputs:
+      versionSpec: '20.x'
+
+  - powershell: |
+      $ErrorActionPreference = 'Stop'
+      if (-not (Get-Command rustup -ErrorAction SilentlyContinue)) {
+        choco install rustup.install --yes --no-progress
+        if ($LASTEXITCODE -ne 0) { throw 'Could not install rustup.' }
+      }
+      $env:PATH = "$env:USERPROFILE\.cargo\bin;$env:PATH"
+      rustup toolchain install stable --profile minimal
+      if ($LASTEXITCODE -ne 0) { throw 'Rust stable toolchain installation failed.' }
+      rustup default stable
+      if ($LASTEXITCODE -ne 0) { throw 'Could not select Rust stable.' }
+      rustup target add x86_64-pc-windows-msvc
+      if ($LASTEXITCODE -ne 0) { throw 'Could not install the Windows MSVC Rust target.' }
+      rustc --version
+      cargo --version
+    displayName: 'Install and verify Rust toolchain'
+
+  - powershell: |
+      $ErrorActionPreference = 'Stop'
+      choco install nsis --yes --no-progress
+      if ($LASTEXITCODE -ne 0) { throw 'NSIS installation failed.' }
+    displayName: 'Install NSIS'
+
+  - powershell: |
+      $ErrorActionPreference = 'Stop'
+      npm install --no-audit --no-fund
+      if ($LASTEXITCODE -ne 0) { throw 'npm dependency installation failed.' }
+      npm run build
+      if ($LASTEXITCODE -ne 0) { throw 'Frontend TypeScript/Vite build failed.' }
+    displayName: 'Install dependencies and validate frontend'
+
+  - powershell: |
+      $ErrorActionPreference = 'Stop'
+      $env:PATH = "$env:USERPROFILE\.cargo\bin;$env:PATH"
+      npm run tauri -- build
+      if ($LASTEXITCODE -ne 0) { throw 'Tauri Windows installer build failed.' }
+    displayName: 'Build HyPeR Client Windows installer'
+
+  - task: PublishBuildArtifacts@1
+    displayName: 'Publish Windows installer'
+    inputs:
+      PathtoPublish: 'src-tauri/target/release/bundle/nsis'
+      ArtifactName: 'HyPeR-Client-Windows-Setup'
+      publishLocation: 'Container'
