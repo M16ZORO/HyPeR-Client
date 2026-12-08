@@ -17,7 +17,7 @@ The client ID is an application identifier, not a password. Do not put a client 
 
 ## Authentication sequence
 
-The implementation must use the official Microsoft identity platform device authorization endpoint, then exchange the Microsoft access token through Xbox Live, XSTS, and Minecraft Services. Sign-in is complete only after Minecraft Services returns a valid Java profile and entitlement.
+The implementation must use the Microsoft `consumers` authority and request the `XboxLive.signin offline_access` scopes through the official device authorization flow. It then exchanges the Microsoft access token through Xbox Live, XSTS, and Minecraft Services. Sign-in is complete only after Minecraft Services returns a valid Java profile and the account's Java entitlement.
 
 No password prompt, third-party token seller, offline/cracked identity, or hard-coded user token is permitted.
 
