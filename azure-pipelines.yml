@@ -71,10 +71,10 @@ steps:
       if (-not $vsPath) { throw 'Visual Studio C++ x64/x86 build tools are not installed on the runner.' }
       $vsDevCmd = Join-Path $vsPath 'Common7\Tools\VsDevCmd.bat'
       if (-not (Test-Path $vsDevCmd)) { throw 'VsDevCmd.bat was not found in the Visual Studio installation.' }
-      $buildCommand = 'call "' + $vsDevCmd + '" -arch=amd64 -host_arch=amd64 && where link && where cl && npm run tauri -- build'
+      $buildCommand = 'call "' + $vsDevCmd + '" -arch=amd64 -host_arch=amd64 && where link && where cl && cargo test --manifest-path src-tauri/Cargo.toml && npm run tauri -- build'
       & cmd.exe /d /s /c $buildCommand
       if ($LASTEXITCODE -ne 0) { throw "Tauri Windows installer build failed with exit code $LASTEXITCODE." }
-    displayName: 'Build HyPeR Client Windows installer with MSVC environment'
+    displayName: 'Run Rust tests and build HyPeR Client Windows installer'
 
   - task: PublishBuildArtifacts@1
     displayName: 'Publish Windows installer'
