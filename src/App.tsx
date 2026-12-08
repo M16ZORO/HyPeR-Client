@@ -132,6 +132,7 @@ function ProfileManager({profiles,setProfiles,selectedProfileId,onSelect,version
   useEffect(() => setNameDraft(selected?.name ?? ""), [selected?.id, selected?.name]);
   const update = (id:string, patch:Partial<GameProfile>) => setProfiles(current => current.map(p => p.id === id ? {...p,...patch} : p));
   const commitName = () => {
+    if (!selected) return;
     const name = nameDraft.trim();
     if (!name) {
       setNameDraft(selected.name);
