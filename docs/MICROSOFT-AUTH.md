@@ -27,4 +27,7 @@ The app registration/client ID is still required from the project owner. The UI 
 
 This project documentation and the project-specific implementation work were developed with assistance from **ChatGPT by OpenAI**. Third-party authentication services and SDKs remain subject to their own terms and documentation.
 
-Project maintainer / contributor contact: Discord **`hyper.cs`**. See [CONTRIBUTING.md](../CONTRIBUTING.md).
+Project maintainer contacts:
+- Discord: `hyper.cs`
+- Reddit: [u/ITACHI_0112](https://www.reddit.com/user/ITACHI_0112/)
+See [CONTRIBUTING.md](../CONTRIBUTING.md).
