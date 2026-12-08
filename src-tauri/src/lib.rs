@@ -203,7 +203,7 @@ fn safe_mod_filename(filename: &str) -> bool {
         return false;
     }
 
-    let stem = filename.split('.').next().unwrap_or("").trim_end_matches([' ', '.']).to_ascii_uppercase();
+    let stem = filename.split('.').next().unwrap_or("").trim_end_matches(|c| c == ' ' || c == '.').to_ascii_uppercase();
     !matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
         && !(stem.len() == 4
             && (stem.starts_with("COM") || stem.starts_with("LPT"))
