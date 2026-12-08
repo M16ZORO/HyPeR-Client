@@ -103,6 +103,7 @@ function SetupPage({version,onNotice}:{version:string,onNotice:(message:string)=
     <div className="placeholder-note"><ShieldCheck size={16}/> Uses the official Fabric metadata and installer. A compatible Java runtime is required.</div>
   </div>;
 }
-\nfunction PagePlaceholder({icon,title,desc,action,onAction}:{icon:React.ReactNode,title:string,desc:string,action:string,onAction:()=>void}) {
+
+function PagePlaceholder({icon,title,desc,action,onAction}:{icon:React.ReactNode,title:string,desc:string,action:string,onAction:()=>void}) {
  return <div className="placeholder"><div className="placeholder-icon">{icon}</div><div className="eyebrow">HYPER WORKSPACE</div><h1>{title}</h1><p>{desc}</p><button className="primary-small" onClick={onAction}><Plus size={16}/>{action}</button><div className="placeholder-note"><Newspaper size={16}/> This section is part of the launcher foundation. Backend integration is next.</div></div>;
 }
