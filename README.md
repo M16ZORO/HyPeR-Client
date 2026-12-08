@@ -1,6 +1,14 @@
 # HyPeR Client
 
+< [![Beta](https://img.shields.io/badge/status-BETA-orange)](#beta-status) >
+
 A Windows-first, general-purpose Minecraft: Java Edition launcher with an original dark purple/black interface and a strong PvP focus. HyPeR Client is designed for competitive players without leaving out Survival, SMP, and other playstyles.
+
+## Beta status
+
+**Everything in this repository is currently BETA / pre-release.** This includes the launcher application, user interface, Windows installer, Fabric client mod, scripts, features, and documentation. Components may be incomplete, unstable, change without notice, or contain bugs. Builds and successful CI checks do not mean the product is finished or fully tested. Use beta builds for testing only, keep backups of important Minecraft worlds and files, and report issues before relying on the software.
+
+HyPeR Client is not a finished or stable release. Features described as implemented are still beta and may not work correctly in every environment.
 
 ## Product direction
 
@@ -14,7 +22,7 @@ These are product goals, not a claim that every profile feature is already imple
 
 ## Current development status
 
-An early-access Windows NSIS installer has been produced by CI. This is a development build, not a finished public release. A successful CI run proves only the checks and packaging steps that actually ran; the installer still needs an installation and gameplay test on a Windows PC.
+An early-access Windows NSIS installer has been produced by CI. This is a **beta development build**, not a finished public release. A successful CI run proves only the checks and packaging steps that actually ran; the installer still needs an installation and gameplay test on a Windows PC.
 
 ### Implemented foundation
 
@@ -38,7 +46,7 @@ An early-access Windows NSIS installer has been produced by CI. This is a develo
 
 ## Build and validation
 
-The CI pipelines build the frontend, run Rust unit tests, build the Fabric client mod, and package the Windows NSIS installer. A green pipeline is not a substitute for testing the installer and launching Minecraft on a real Windows machine.
+The CI pipelines build the frontend, run Rust unit tests, build the Fabric client mod, and package the Windows NSIS installer. A green pipeline is not a substitute for testing the installer and launching Minecraft on a real Windows machine. **All CI artifacts are beta builds until a stable release is explicitly announced.**
 
 ## Security and compatibility
 
