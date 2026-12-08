@@ -46,16 +46,17 @@ async fn search_modrinth_mods(query: String, game_version: Option<String>, loade
         .user_agent("HyPeR-Client/0.1.0 (launcher)")
         .build()
         .map_err(|e| format!("Could not initialize network client: {e}"))?;
+    let facets = match loader.filter(|v| !v.is_empty()) {
+        Some(loader) => format!(r#"[["project_type:mod"],["categories:{}"]]"#, loader),
+        None => r#"[["project_type:mod"]]"#.to_string(),
+    };
     let mut params: Vec<(String, String)> = vec![
         ("query".into(), query),
         ("limit".into(), "20".into()),
-        ("facets".into(), r#"[["project_type:mod"]]"#.into()),
+        ("facets".into(), facets),
     ];
     if let Some(version) = game_version.filter(|v| !v.is_empty()) {
-        params.push(("versions".into(), format!("[\\"{}\\"]", version)));
-    }
-    if let Some(loader) = loader.filter(|v| !v.is_empty()) {
-        params.push(("facets".into(), format!(r#"[["project_type:mod"],["categories:{}"]]"#, loader)));
+        params.push(("versions".into(), format!("[\"{}\"]", version)));
     }
     let response = client.get("https://api.modrinth.com/v2/search")
         .query(&params).send().await
