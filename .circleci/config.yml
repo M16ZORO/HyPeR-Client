@@ -50,7 +50,19 @@ jobs:
           command: |
             $ErrorActionPreference = "Stop"
             $env:PATH = "$env:ProgramFiles\nodejs;$env:USERPROFILE\.cargo\bin;$env:PATH"
-            npm run tauri -- build
+            $installedTargets = rustup target list --installed
+            if ($installedTargets -notcontains "x86_64-pc-windows-msvc") {
+              rustup target add x86_64-pc-windows-msvc
+              if ($LASTEXITCODE -ne 0) { throw "Could not install the Rust MSVC target." }
+            }
+            $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+            if (-not (Test-Path $vswhere)) { throw "Visual Studio Installer (vswhere.exe) was not found on the Windows runner." }
+            $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+            if (-not $vsPath) { throw "Visual Studio C++ x64/x86 build tools are not installed on the runner." }
+            $vsDevCmd = Join-Path $vsPath "Common7\Tools\VsDevCmd.bat"
+            if (-not (Test-Path $vsDevCmd)) { throw "VsDevCmd.bat was not found in the Visual Studio installation." }
+            $buildCommand = 'call "' + $vsDevCmd + '" -arch=amd64 -host_arch=amd64 && where link && npm run tauri -- build'
+            & cmd.exe /d /s /c $buildCommand
             if ($LASTEXITCODE -ne 0) { throw "Tauri Windows installer build failed with exit code $LASTEXITCODE." }
       - store_artifacts:
           path: src-tauri/target/release/bundle/nsis
