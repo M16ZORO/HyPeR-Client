@@ -1,6 +1,6 @@
 // HyPeR Client project code/configuration developed with assistance from ChatGPT (OpenAI). Third-party tools retain their own authorship and licenses.
 use serde_json::Value;
-use std::{env, fs, path::PathBuf, process::Command, time::Duration};
+use std::{env, fs, fs::OpenOptions, io::Write, path::PathBuf, process::Command, time::{Duration, SystemTime, UNIX_EPOCH}};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -36,14 +36,28 @@ async fn fetch_minecraft_manifest() -> Result<Value, String> {
 
 #[tauri::command]
 async fn search_modrinth_mods(query: String, game_version: Option<String>, loader: Option<String>) -> Result<Value, String> {
+    if query.len() > 200 {
+        return Err("Search query must be 200 characters or fewer.".into());
+    }
+    if game_version.as_deref().is_some_and(|version| !version.is_empty() && !safe_version(version)) {
+        return Err("Invalid Minecraft version filter.".into());
+    }
+    if loader.as_deref().is_some_and(|value| !value.is_empty() && !matches!(value, "fabric" | "quilt" | "forge" | "neoforge")) {
+        return Err("Unsupported mod loader filter.".into());
+    }
+
     let client = http_client()?;
-    let facets = match loader.filter(|v| !v.is_empty()) {
-        Some(loader) => serde_json::to_string(&vec![vec!["project_type:mod".to_string()], vec![format!("categories:{loader}")]]).unwrap(),
-        None => r#"[["project_type:mod"]]"#.to_string(),
-    };
+    let mut facets = vec![vec!["project_type:mod".to_string()]];
+    if let Some(loader) = loader.filter(|value| !value.is_empty()) {
+        facets.push(vec![format!("categories:{loader}")]);
+    }
+    let facets = serde_json::to_string(&facets)
+        .map_err(|e| format!("Could not encode Modrinth search filters: {e}"))?;
     let mut params = vec![("query".to_string(), query), ("limit".to_string(), "20".to_string()), ("facets".to_string(), facets)];
-    if let Some(version) = game_version.filter(|v| !v.is_empty()) {
-        params.push(("versions".into(), serde_json::to_string(&vec![version]).unwrap()));
+    if let Some(version) = game_version.filter(|value| !value.is_empty()) {
+        let encoded = serde_json::to_string(&vec![version])
+            .map_err(|e| format!("Could not encode Minecraft version filter: {e}"))?;
+        params.push(("versions".into(), encoded));
     }
     let response = client.get("https://api.modrinth.com/v2/search").query(&params).send().await
         .map_err(|e| format!("Could not reach Modrinth: {e}"))?;
@@ -79,14 +93,21 @@ async fn install_modrinth_mod(project_id: String, game_version: String, loader: 
     if !url.starts_with("https://cdn.modrinth.com/") {
         return Err("Modrinth returned an unexpected download host.".into());
     }
-    let download = client.get(url).send().await.map_err(|e| format!("Mod download failed: {e}"))?
+    let mut download = client.get(url).send().await.map_err(|e| format!("Mod download failed: {e}"))?
         .error_for_status().map_err(|e| format!("Mod download returned an error: {e}"))?;
-    if download.content_length().is_some_and(|size| size > 200 * 1024 * 1024) {
+    const MAX_MOD_BYTES: usize = 200 * 1024 * 1024;
+    if download.content_length().is_some_and(|size| size > MAX_MOD_BYTES as u64) {
         return Err("Mod download exceeds the 200 MB safety limit.".into());
     }
-    let bytes = download.bytes().await.map_err(|e| format!("Could not read mod download: {e}"))?;
-    if bytes.is_empty() || bytes.len() > 200 * 1024 * 1024 {
-        return Err("Downloaded mod file is empty or exceeds the 200 MB safety limit.".into());
+    let mut bytes = Vec::new();
+    while let Some(chunk) = download.chunk().await.map_err(|e| format!("Could not read mod download: {e}"))? {
+        if bytes.len().saturating_add(chunk.len()) > MAX_MOD_BYTES {
+            return Err("Mod download exceeds the 200 MB safety limit.".into());
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    if bytes.is_empty() {
+        return Err("Downloaded mod file is empty.".into());
     }
     let expected = file["hashes"]["sha512"].as_str()
         .ok_or("Modrinth did not provide a SHA-512 hash; refusing an unverifiable download")?;
@@ -102,8 +123,16 @@ async fn install_modrinth_mod(project_id: String, game_version: String, loader: 
     if destination.exists() {
         return Err(format!("{filename} is already installed."));
     }
-    let temp = mods_dir.join(format!(".{filename}.download"));
-    fs::write(&temp, &bytes).map_err(|e| format!("Could not save mod file: {e}"))?;
+    let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
+    let temp = mods_dir.join(format!(".{filename}.{}.{nonce}.download", std::process::id()));
+    let mut temp_file = OpenOptions::new().write(true).create_new(true).open(&temp)
+        .map_err(|e| format!("Could not create a unique temporary mod file: {e}"))?;
+    if let Err(error) = temp_file.write_all(&bytes) {
+        drop(temp_file);
+        let _ = fs::remove_file(&temp);
+        return Err(format!("Could not write temporary mod file: {error}"));
+    }
+    drop(temp_file);
     fs::rename(&temp, &destination).map_err(|e| {
         let _ = fs::remove_file(&temp);
         format!("Could not finish installing mod: {e}")
