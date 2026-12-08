@@ -57,6 +57,9 @@ public final class HyPeRClient implements ClientModInitializer {
     public static void setHudPosition(String name, int x, int y) {
         if (!HUD_POSITIONS.containsKey(name)) return;
         HUD_POSITIONS.put(name, new int[]{Math.max(0, Math.min(x, 10000)), Math.max(0, Math.min(y, 10000))});
+    }
+
+    public static void saveHudSettings() {
         saveHudPositions();
     }
 
