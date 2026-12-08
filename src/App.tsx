@@ -18,7 +18,21 @@ const mods = [
 ];
 export default function App() {
   const [page, setPage] = useState<Page>("Home");
-  const [version, setVersion] = useState("1.21.4");
+  const [profiles, setProfiles] = useState<GameProfile[]>(() => {
+    try {
+      const saved = window.localStorage.getItem("hyper-client-profiles-v1");
+      const parsed = saved ? JSON.parse(saved) as GameProfile[] : null;
+      if (Array.isArray(parsed) && parsed.length && parsed.every(p => p && typeof p.id === "string" && typeof p.name === "string" && typeof p.version === "string" && Array.isArray(p.enabledMods) && typeof p.memoryMb === "number")) return parsed;
+    } catch { /* Recover with safe defaults if saved data is invalid. */ }
+    return [
+      { id: "default", name: "Default", version: "1.21.4", enabledMods: mods.filter(m => m.enabled).map(m => m.name), memoryMb: 4096 },
+      { id: "pvp", name: "PvP", version: "1.21.4", enabledMods: ["Sodium", "Lithium", "FerriteCore", "Entity Culling", "ImmediatelyFast"], memoryMb: 4096 },
+      { id: "survival", name: "Survival", version: "1.21.4", enabledMods: ["Sodium", "Lithium"], memoryMb: 4096 }
+    ];
+  });
+  const [selectedProfileId, setSelectedProfileId] = useState(() => window.localStorage.getItem("hyper-client-selected-profile-v1") || "default");
+  const selectedProfile = profiles.find(p => p.id === selectedProfileId) ?? profiles[0];
+  const [version, setVersion] = useState(selectedProfile?.version ?? "1.21.4");
   const [versions, setVersions] = useState<string[]>(["1.21.4", "1.21.3", "1.20.1", "1.19.4", "1.18.2"]);
   const [manifestState, setManifestState] = useState("Loading official Minecraft version list...");
   useEffect(() => {
@@ -34,11 +48,32 @@ export default function App() {
   const [remoteMods, setRemoteMods] = useState<{project_id:string; title:string; description:string; downloads:number; slug:string}[]>([]);
   const [remoteLoading, setRemoteLoading] = useState(false);
   const [installingMod, setInstallingMod] = useState<string | null>(null);
-  const [enabled, setEnabled] = useState<string[]>(mods.filter(m => m.enabled).map(m => m.name));
-  const [profile, setProfile] = useState("Default");
+  const [enabled, setEnabled] = useState<string[]>(selectedProfile?.enabledMods ?? mods.filter(m => m.enabled).map(m => m.name));
+  const profile = selectedProfile?.name ?? "Default";
+  useEffect(() => {
+    try {
+      window.localStorage.setItem("hyper-client-profiles-v1", JSON.stringify(profiles));
+      window.localStorage.setItem("hyper-client-selected-profile-v1", selectedProfileId);
+    } catch { setNotice("Could not save profile data in this app session. Check available storage."); }
+  }, [profiles, selectedProfileId]);
   const [notice, setNotice] = useState("HyPeR Client interface online. Game launching is not available in this build yet.");
   const [showProfile, setShowProfile] = useState(false);
-  const toggle = (name: string) => setEnabled(v => v.includes(name) ? v.filter(x => x !== name) : [...v, name]);
+  const toggle = (name: string) => {
+    const next = enabled.includes(name) ? enabled.filter(x => x !== name) : [...enabled, name];
+    setEnabled(next);
+    setProfiles(current => current.map(p => p.id === selectedProfileId ? { ...p, enabledMods: next } : p));
+  };
+  const changeVersion = (nextVersion: string) => {
+    setVersion(nextVersion);
+    setProfiles(current => current.map(p => p.id === selectedProfileId ? { ...p, version: nextVersion } : p));
+  };
+  const selectProfile = (id: string) => {
+    const next = profiles.find(p => p.id === id);
+    if (!next) return;
+    setSelectedProfileId(id);
+    setVersion(next.version);
+    setEnabled(next.enabledMods);
+  };
   return <div className="shell">
     <aside className="sidebar">
       <div className="brand"><div className="brand-mark">H</div><div><b>HyPeR</b><span>CLIENT</span></div></div>
@@ -47,23 +82,72 @@ export default function App() {
       <div className="sidebar-bottom"><div className="status"><span className="status-dot"/> LAUNCHER ONLINE</div><div className="side-version">HYPER CLIENT <span>v0.1.0</span></div></div>
     </aside>
     <main className="main">
-      <header className="topbar"><div className="crumb">Workspace <span>/</span> <b>{page}</b></div><div className="top-actions"><button className="icon-btn" title="Help"><CircleHelp size={18}/></button><button className="profile-pill" onClick={() => setShowProfile(!showProfile)}><div className="avatar">H</div><span>{profile}</span><ChevronDown size={14}/></button>{showProfile && <div className="profile-menu"><button onClick={() => {setProfile("Default");setShowProfile(false)}}>Default profile</button><button onClick={() => {setProfile("PvP");setShowProfile(false)}}>PvP profile</button><button onClick={() => {setProfile("Survival");setShowProfile(false)}}>Survival profile</button></div>}</div></header>
+      <header className="topbar"><div className="crumb">Workspace <span>/</span> <b>{page}</b></div><div className="top-actions"><button className="icon-btn" title="Help"><CircleHelp size={18}/></button><button className="profile-pill" onClick={() => setShowProfile(!showProfile)}><div className="avatar">H</div><span>{profile}</span><ChevronDown size={14}/></button>{showProfile && <div className="profile-menu"><button onClick={() => {selectProfile("default");setShowProfile(false)}}>Default profile</button><button onClick={() => {selectProfile("pvp");setShowProfile(false)}}>PvP profile</button><button onClick={() => {selectProfile("survival");setShowProfile(false)}}>Survival profile</button></div>}</div></header>
       <div className="content">
         {page === "Home" && <><div className="welcome"><div><div className="eyebrow"><Sparkles size={14}/> ONE LAUNCHER. EVERY PLAYSTYLE.</div><h1>Ready to <span>play?</span></h1><p>A launcher for every adventure, with a special focus on smooth, competitive PvP.</p></div><div className="build-tag"><span/> EARLY ACCESS BUILD</div></div>
-          <div className="hero-grid"><section className="launch-card"><div className="card-glow"/><div className="launch-top"><span className="tiny-label">CURRENT CONFIGURATION</span><span className="loader-chip"><span/> VANILLA</span></div><div className="minecraft-art"><div className="cube cube-one"/><div className="cube cube-two"/><div className="cube cube-three"/><div className="terrain"/></div><div className="launch-info"><div><h2>Minecraft Java</h2><p><span className="green-dot"/> Ready to configure</p></div><div className="version-select"><label>VERSION</label><select value={version} onChange={e => setVersion(e.target.value)}>{versions.slice(0, 100).map(v => <option key={v}>{v}</option>)}</select></div></div><button className="launch-button" onClick={() => setNotice("Minecraft launch is not available yet. The launcher backend and Microsoft sign-in must be completed first.")}><Play size={18} fill="currentColor"/> LAUNCH GAME</button><div className="launch-foot"><ShieldCheck size={14}/> Official account authentication planned <span>•</span> No password stored</div></section>
+          <div className="hero-grid"><section className="launch-card"><div className="card-glow"/><div className="launch-top"><span className="tiny-label">CURRENT CONFIGURATION</span><span className="loader-chip"><span/> VANILLA</span></div><div className="minecraft-art"><div className="cube cube-one"/><div className="cube cube-two"/><div className="cube cube-three"/><div className="terrain"/></div><div className="launch-info"><div><h2>Minecraft Java</h2><p><span className="green-dot"/> Ready to configure</p></div><div className="version-select"><label>VERSION</label><select value={version} onChange={e => changeVersion(e.target.value)}>{versions.slice(0, 100).map(v => <option key={v}>{v}</option>)}</select></div></div><button className="launch-button" onClick={() => setNotice("Minecraft launch is not available yet. The launcher backend and Microsoft sign-in must be completed first.")}><Play size={18} fill="currentColor"/> LAUNCH GAME</button><div className="launch-foot"><ShieldCheck size={14}/> Official account authentication planned <span>•</span> No password stored</div></section>
           <div className="right-stack"><section className="mini-card account-card"><div className="mini-head"><span className="mini-icon"><UserRound size={17}/></span><span>ACCOUNT</span><span className="pending">NOT CONNECTED</span></div><h3>Welcome, player.</h3><p>Connect your Microsoft account to access your Minecraft profile.</p><button className="outline-button" onClick={() => setNotice("Microsoft OAuth is not wired up yet. No credentials are requested or stored by this prototype.")}>Connect Microsoft <Plus size={15}/></button></section><section className="mini-card stats-card"><div className="mini-head"><span className="mini-icon"><Gauge size={17}/></span><span>CLIENT STATUS</span></div><div className="stat-row"><div><small>SELECTED MODS</small><strong>{enabled.length}</strong></div><div><small>GAME VERSION</small><strong>{version}</strong></div></div><div className="progress-line"><span/></div><small className="muted">{manifestState}</small></section></div></div>
-          <div className="section-heading"><div><h2>Choose your playstyle</h2><p>One launcher for competitive matches, survival worlds, and everything between.</p></div><button className="text-button" onClick={() => setPage("Profiles")}>Explore profiles <span>→</span></button></div><div className="quick-grid"><button className="quick-card" onClick={() => {setProfile("PvP");setPage("Profiles")}}><div className="quick-icon purple"><Gamepad2/></div><b>PvP setup</b><span>Your competitive profile</span></button><button className="quick-card" onClick={() => {setProfile("Survival");setPage("Profiles")}}><div className="quick-icon blue"><Wifi/></div><b>Survival &amp; SMP</b><span>Your worlds and communities</span></button><button className="quick-card" onClick={() => setPage("Mods")}><div className="quick-icon pink"><SlidersHorizontal/></div><b>Performance mods</b><span>Fine-tune your gameplay</span></button></div>
+          <div className="section-heading"><div><h2>Choose your playstyle</h2><p>One launcher for competitive matches, survival worlds, and everything between.</p></div><button className="text-button" onClick={() => setPage("Profiles")}>Explore profiles <span>→</span></button></div><div className="quick-grid"><button className="quick-card" onClick={() => {selectProfile("pvp");setPage("Profiles")}}><div className="quick-icon purple"><Gamepad2/></div><b>PvP setup</b><span>Your competitive profile</span></button><button className="quick-card" onClick={() => {selectProfile("survival");setPage("Profiles")}}><div className="quick-icon blue"><Wifi/></div><b>Survival &amp; SMP</b><span>Your worlds and communities</span></button><button className="quick-card" onClick={() => setPage("Mods")}><div className="quick-icon pink"><SlidersHorizontal/></div><b>Performance mods</b><span>Fine-tune your gameplay</span></button></div>
         </>}
         {page === "Mods" && <><div className="page-title"><div><div className="eyebrow">CUSTOMIZE YOUR GAME</div><h1>Mod <span>Library</span></h1><p>Choose the tools that shape your Minecraft experience.</p></div><button className="primary-small" onClick={async () => { setRemoteLoading(true); try { const result = await invoke<{hits?: {project_id:string; title:string; description:string; downloads:number; slug:string}[]}>("search_modrinth_mods", {query: query || "performance", gameVersion: version, loader: "fabric"}); setRemoteMods(result.hits ?? []); setNotice("Loaded " + (result.hits?.length ?? 0) + " Modrinth results. Select Install to add a compatible Fabric file to your mods folder."); } catch (e) { setNotice("Modrinth search failed: " + String(e)); } finally { setRemoteLoading(false); } }}><Plus size={16}/> {remoteLoading ? "Searching..." : "Browse Modrinth"}</button></div><div className="searchbar"><Search size={17}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Filter featured mods..."/></div><div className="mod-list">{mods.filter(m => (m.name+" "+m.desc+" "+m.tag).toLowerCase().includes(query.toLowerCase())).map(m => <div className="mod-row" key={m.name}><div className="mod-symbol"><Box size={19}/></div><div className="mod-copy"><b>{m.name}</b><span>{m.desc}</span></div><span className="tag">{m.tag}</span><button aria-label={"Toggle "+m.name} className={enabled.includes(m.name)?"toggle on":"toggle"} onClick={() => toggle(m.name)}><i/></button></div>)}</div>{remoteMods.length > 0 && <><h2 className="remote-heading">Modrinth results</h2><div className="mod-list">{remoteMods.map(m => <div className="mod-row" key={m.project_id}><div className="mod-symbol"><Globe2 size={19}/></div><div className="mod-copy"><b>{m.title}</b><span>{m.description}</span></div><span className="tag">{m.downloads.toLocaleString()} downloads</span><button className="primary-small" disabled={installingMod === m.project_id} onClick={async () => { setInstallingMod(m.project_id); try { const result = await invoke<string>("install_modrinth_mod", {projectId:m.project_id, gameVersion:version, loader:"fabric"}); setNotice(result); } catch (e) { setNotice("Mod installation failed: " + String(e)); } finally { setInstallingMod(null); } }}>{installingMod === m.project_id ? "Installing..." : "Install"}</button></div>)}</div></>}<p className="notice">Featured mod switches are local selections only; they do not install files. Modrinth Install downloads one compatible Fabric JAR into the default Minecraft mods folder. Required dependencies and profile isolation are not available yet.</p></>}
         {page === "Modpacks" && <PagePlaceholder icon={<Download/>} title="Modpacks" desc="Import, export, and manage complete modded Minecraft setups." action="Import modpack" onAction={() => setNotice("Modpack import will be enabled with the profile and file validation service.")}/>}
         {page === "Servers" && <PagePlaceholder icon={<Compass/>} title="Server browser" desc="Keep your favorite worlds close. Add servers and launch directly into multiplayer." action="Add server" onAction={() => setNotice("Server management is not connected to persistent storage yet.")}/>}
-        {page === "Profiles" && <PagePlaceholder icon={<UserRound/>} title="Game profiles" desc="Keep separate versions, mods, memory settings, and worlds organized." action="Create profile" onAction={() => setNotice("Profile creation and isolated game directories are planned.")}/>}
+        {page === "Profiles" && <ProfileManager profiles={profiles} setProfiles={setProfiles} selectedProfileId={selectedProfileId} onSelect={selectProfile} versions={versions} onNotice={setNotice}/>}
         {page === "Settings" && <SetupPage version={version} onNotice={setNotice}/> }
         {page === "Credits" && <CreditsPage/>}
         <div className="notice-bar"><Activity size={15}/><span>{notice}</span><button onClick={() => setNotice("HyPeR Client interface online. Game launching is not available in this build yet.")}>Dismiss</button></div>
         <footer><span>HyPeR Client <b>•</b> Built for your next adventure.</span><span><span className="green-dot"/> Launcher interface online</span></footer>
       </div>
     </main>
+  </div>;
+}
+
+type GameProfile = { id: string; name: string; version: string; enabledMods: string[]; memoryMb: number };
+
+function ProfileManager({profiles,setProfiles,selectedProfileId,onSelect,versions,onNotice}:{profiles:GameProfile[];setProfiles:React.Dispatch<React.SetStateAction<GameProfile[]>>;selectedProfileId:string;onSelect:(id:string)=>void;versions:string[];onNotice:(message:string)=>void}) {
+  const [newName,setNewName] = useState("");
+  const selected = profiles.find(p => p.id === selectedProfileId) ?? profiles[0];
+  const update = (id:string, patch:Partial<GameProfile>) => setProfiles(current => current.map(p => p.id === id ? {...p,...patch} : p));
+  const create = () => {
+    const name = newName.trim();
+    if (!name) { onNotice("Enter a name for the new profile."); return; }
+    if (profiles.some(p => p.name.toLowerCase() === name.toLowerCase())) { onNotice("A profile with that name already exists."); return; }
+    const id = "custom-" + Date.now().toString(36);
+    setProfiles(current => [...current,{id,name,version:selected?.version ?? "1.21.4",enabledMods:[...(selected?.enabledMods ?? [])],memoryMb:selected?.memoryMb ?? 4096}]);
+    onSelect(id);
+    setNewName("");
+    onNotice("Created and saved the " + name + " profile.");
+  };
+  const remove = (id:string) => {
+    if (profiles.length <= 1) { onNotice("At least one profile must remain."); return; }
+    const next = profiles.filter(p => p.id !== id);
+    setProfiles(next);
+    if (selectedProfileId === id) onSelect(next[0].id);
+    onNotice("Profile deleted. Other profiles were kept.");
+  };
+  if (!selected) return <div className="placeholder"><h1>No profiles found</h1><p>Create a profile to get started.</p></div>;
+  return <div className="placeholder">
+    <div className="placeholder-icon"><UserRound/></div>
+    <div className="eyebrow">SAVED GAME CONFIGURATIONS</div>
+    <h1>Game <span>Profiles</span></h1>
+    <p>Each profile saves its own Minecraft version, selected client mods, and memory preference on this device.</p>
+    <div className="mod-list">
+      {profiles.map(p => <div className="mod-row" key={p.id}>
+        <div className="mod-symbol"><Gamepad2 size={19}/></div>
+        <div className="mod-copy"><b>{p.name}</b><span>Minecraft {p.version} · {p.enabledMods.length} selected mods · {p.memoryMb} MB RAM</span></div>
+        <button className={p.id === selectedProfileId ? "primary-small" : "outline-button"} onClick={() => onSelect(p.id)}>{p.id === selectedProfileId ? "Selected" : "Switch"}</button>
+        {!["default","pvp","survival"].includes(p.id) && <button className="outline-button" onClick={() => remove(p.id)}>Delete</button>}
+      </div>)}
+    </div>
+    <div className="mod-list">
+      <div className="mod-row"><div className="mod-copy"><b>Profile name</b><span>Rename this configuration</span></div><input aria-label="Profile name" value={selected.name} onChange={e => update(selected.id,{name:e.target.value})}/></div>
+      <div className="mod-row"><div className="mod-copy"><b>Minecraft version</b><span>Saved independently for this profile</span></div><select value={selected.version} onChange={e => update(selected.id,{version:e.target.value})}>{versions.map(v => <option key={v} value={v}>{v}</option>)}</select></div>
+      <div className="mod-row"><div className="mod-copy"><b>Memory preference</b><span>Saved preference; runtime allocation is not connected yet</span></div><select value={selected.memoryMb} onChange={e => update(selected.id,{memoryMb:Number(e.target.value)})}><option value={2048}>2 GB</option><option value={3072}>3 GB</option><option value={4096}>4 GB</option><option value={6144}>6 GB</option><option value={8192}>8 GB</option></select></div>
+      <div className="mod-row"><div className="mod-copy"><b>Selected client mods</b><span>Profile-specific selections; file isolation is a later milestone</span></div><span className="tag">{selected.enabledMods.length} selected</span></div>
+      {mods.map(m => <div className="mod-row" key={m.name}><div className="mod-copy"><b>{m.name}</b><span>{m.desc}</span></div><button className={selected.enabledMods.includes(m.name) ? "toggle on" : "toggle"} aria-label={"Toggle " + m.name} onClick={() => update(selected.id,{enabledMods:selected.enabledMods.includes(m.name) ? selected.enabledMods.filter(x => x !== m.name) : [...selected.enabledMods,m.name]})}><i/></button></div>)}
+    </div>
+    <div className="mod-row"><input aria-label="New profile name" placeholder="New profile name" value={newName} onChange={e => setNewName(e.target.value)}/><button className="primary-small" onClick={create}><Plus size={16}/> Create profile</button></div>
+    <div className="placeholder-note"><ShieldCheck size={16}/> Profiles are saved locally in the launcher. These settings do not yet create separate Minecraft folders or automatically install/disable mod files. The RAM value is a saved preference only.</div>
   </div>;
 }
 
