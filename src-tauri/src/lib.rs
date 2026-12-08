@@ -147,8 +147,10 @@ fn detect_java() -> Result<Value, String> {
     if !output.status.success() { return Err("Java is installed but could not be executed.".into()); }
     let text = String::from_utf8_lossy(&output.stderr).to_string()
         + &String::from_utf8_lossy(&output.stdout);
-    let version = text.lines().next().unwrap_or("Java detected").trim().to_string();
-    Ok(serde_json::json!({ "available": true, "version": version }))
+    let version = text.lines().find(|line| line.contains("version"))
+        .unwrap_or("Java detected").trim().to_string();
+    let major = parse_java_major(&text).ok_or("Java was found, but its version could not be determined.")?;
+    Ok(serde_json::json!({ "available": true, "version": version, "major": major }))
 }
 
 #[tauri::command]
@@ -167,6 +169,16 @@ async fn install_fabric(game_version: String, loader_version: Option<String>) ->
     let java = Command::new("java").arg("-version").output()
         .map_err(|_| "Java is required. Install a compatible Java runtime first.".to_string())?;
     if !java.status.success() { return Err("Java could not be started.".into()); }
+    let java_text = String::from_utf8_lossy(&java.stderr).to_string()
+        + &String::from_utf8_lossy(&java.stdout);
+    let java_major = parse_java_major(&java_text)
+        .ok_or("Java was found, but its version could not be determined.")?;
+    let required_java = required_java_major(&game_version);
+    if java_major < required_java {
+        return Err(format!(
+            "Minecraft {game_version} requires Java {required_java} or newer, but Java {java_major} is currently selected on PATH."
+        ));
+    }
 
     let game_dir = PathBuf::from(get_game_directory()?);
     let client = http_client()?;
@@ -244,6 +256,37 @@ async fn install_fabric(game_version: String, loader_version: Option<String>) ->
     Ok(format!("Fabric Loader {loader} installed for Minecraft {game_version} in {}", game_dir.display()))
 }
 
+fn parse_java_major(output: &str) -> Option<u32> {
+    let version = output.lines()
+        .find(|line| line.contains("version"))?
+        .split('"').nth(1)?;
+    let mut parts = version.split(|character| matches!(character, '.' | '-' | '+'));
+    let first = parts.next()?.parse::<u32>().ok()?;
+    if first == 1 {
+        parts.next()?.parse::<u32>().ok()
+    } else {
+        Some(first)
+    }
+}
+
+fn required_java_major(minecraft_version: &str) -> u32 {
+    let mut parts = minecraft_version.split('.');
+    let Some("1") = parts.next() else { return 21 };
+    let Some(minor) = parts.next().and_then(|part| part.parse::<u32>().ok()) else { return 21 };
+    let patch = parts.next().and_then(|part| part.split('-').next())
+        .and_then(|part| part.parse::<u32>().ok()).unwrap_or(0);
+
+    if minor > 20 || (minor == 20 && patch >= 5) {
+        21
+    } else if minor >= 18 {
+        17
+    } else if minor == 17 {
+        16
+    } else {
+        8
+    }
+}
+
 fn safe_version(value: &str) -> bool {
     !value.is_empty() && value.len() <= 40 && value.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '_')
 }
@@ -303,7 +346,7 @@ fn http_client() -> Result<reqwest::Client, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_trusted_modrinth_download_url, safe_mod_filename, safe_version};
+    use super::{is_trusted_modrinth_download_url, parse_java_major, required_java_major, safe_mod_filename, safe_version};
 
     #[test]
     fn accepts_only_the_exact_modrinth_https_download_origin() {
@@ -313,6 +356,24 @@ mod tests {
         assert!(!is_trusted_modrinth_download_url("https://evil.example/cdn.modrinth.com/data/example.jar"));
         assert!(!is_trusted_modrinth_download_url("https://cdn.modrinth.com:8443/data/example.jar"));
         assert!(!is_trusted_modrinth_download_url("https://user@cdn.modrinth.com/data/example.jar"));
+    }
+
+    #[test]
+    fn parses_modern_and_legacy_java_version_strings() {
+        assert_eq!(parse_java_major("openjdk version \"21.0.1\" 2024-10-15"), Some(21));
+        assert_eq!(parse_java_major("java version \"17.0.9\" 2023-10-17"), Some(17));
+        assert_eq!(parse_java_major("java version \"1.8.0_402\""), Some(8));
+        assert_eq!(parse_java_major("not a java version"), None);
+    }
+
+    #[test]
+    fn selects_the_minimum_java_major_for_minecraft_versions() {
+        assert_eq!(required_java_major("1.21.4"), 21);
+        assert_eq!(required_java_major("1.20.5"), 21);
+        assert_eq!(required_java_major("1.20.4"), 17);
+        assert_eq!(required_java_major("1.18.2"), 17);
+        assert_eq!(required_java_major("1.17.1"), 16);
+        assert_eq!(required_java_major("1.16.5"), 8);
     }
 
     #[test]
