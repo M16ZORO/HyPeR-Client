@@ -1,5 +1,5 @@
 use serde_json::Value;
-use std::{env, fs, path::{Path, PathBuf}, process::Command};
+use std::{env, fs, path::PathBuf, process::Command};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -61,7 +61,7 @@ async fn install_modrinth_mod(project_id: String, game_version: String, loader: 
 
     let client = http_client()?;
     let response: Value = client.get(format!("https://api.modrinth.com/v2/project/{project_id}/version"))
-        .query(&[("game_versions", format!("[\\"{game_version}\\"]")), ("loaders", format!("[\\"{loader}\\"]"))])
+        .query(&[("game_versions", serde_json::to_string(&vec![game_version.clone()]).map_err(|e| format!("Could not encode game version: {e}"))?), ("loaders", serde_json::to_string(&vec![loader.clone()]).map_err(|e| format!("Could not encode loader: {e}"))?)])
         .send().await.map_err(|e| format!("Could not reach Modrinth: {e}"))?
         .error_for_status().map_err(|e| format!("Modrinth version lookup failed: {e}"))?
         .json().await.map_err(|e| format!("Invalid Modrinth version response: {e}"))?;
@@ -78,11 +78,21 @@ async fn install_modrinth_mod(project_id: String, game_version: String, loader: 
     if !url.starts_with("https://cdn.modrinth.com/") {
         return Err("Modrinth returned an unexpected download host.".into());
     }
-    let bytes = client.get(url).send().await.map_err(|e| format!("Mod download failed: {e}"))?
-        .error_for_status().map_err(|e| format!("Mod download returned an error: {e}"))?
-        .bytes().await.map_err(|e| format!("Could not read mod download: {e}"))?;
+    let download = client.get(url).send().await.map_err(|e| format!("Mod download failed: {e}"))?
+        .error_for_status().map_err(|e| format!("Mod download returned an error: {e}"))?;
+    if download.content_length().is_some_and(|size| size > 200 * 1024 * 1024) {
+        return Err("Mod download exceeds the 200 MB safety limit.".into());
+    }
+    let bytes = download.bytes().await.map_err(|e| format!("Could not read mod download: {e}"))?;
     if bytes.is_empty() || bytes.len() > 200 * 1024 * 1024 {
         return Err("Downloaded mod file is empty or exceeds the 200 MB safety limit.".into());
+    }
+    if let Some(expected) = file["hashes"]["sha512"].as_str() {
+        use sha2::{Digest, Sha512};
+        let actual = format!("{:x}", Sha512::digest(&bytes));
+        if !actual.eq_ignore_ascii_case(expected) {
+            return Err("Downloaded mod failed its SHA-512 integrity check; the file was not installed.".into());
+        }
     }
 
     let mods_dir = PathBuf::from(get_game_directory()?).join("mods");
@@ -134,12 +144,12 @@ async fn install_fabric(game_version: String, loader_version: Option<String>) ->
         Some(v) if safe_version(&v) => v,
         Some(_) => return Err("Invalid Fabric Loader version.".into()),
         None => {
-            let versions: Value = client.get("https://meta.fabricmc.net/v2/versions/loader")
+            let versions: Value = client.get(format!("https://meta.fabricmc.net/v2/versions/loader/{game_version}"))
                 .send().await.map_err(|e| format!("Could not reach Fabric metadata: {e}"))?
                 .error_for_status().map_err(|e| format!("Fabric metadata request failed: {e}"))?
                 .json().await.map_err(|e| format!("Invalid Fabric metadata: {e}"))?;
             versions.as_array().and_then(|a| a.iter().find(|v| v["loader"]["stable"] == true))
-                .and_then(|v| v["loader"]["version"].as_str()).ok_or("No stable Fabric Loader version was returned")?.to_string()
+                .and_then(|v| v["loader"]["version"].as_str()).ok_or("No stable Fabric Loader version is available for this Minecraft release")?.to_string()
         }
     };
     let installer_versions: Value = client.get("https://meta.fabricmc.net/v2/versions/installer")
