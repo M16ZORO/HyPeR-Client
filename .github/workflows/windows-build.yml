@@ -36,6 +36,8 @@ jobs:
         with:
           node-version: 20
       - uses: dtolnay/rust-toolchain@stable
+      - name: Run Rust unit tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib
       - name: Install NSIS
         shell: pwsh
         run: choco install nsis --yes --no-progress
