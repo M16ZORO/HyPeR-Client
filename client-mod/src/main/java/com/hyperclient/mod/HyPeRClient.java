@@ -137,6 +137,16 @@ public final class HyPeRClient implements ClientModInitializer {
         }
     }
 
+    private static int visibleHudX(MinecraftClient client, String name, String text) {
+        int maximum = Math.max(0, client.getWindow().getScaledWidth() - client.textRenderer.getWidth(text));
+        return Math.max(0, Math.min(getHudX(name), maximum));
+    }
+
+    private static int visibleHudY(MinecraftClient client, String name) {
+        int maximum = Math.max(0, client.getWindow().getScaledHeight() - client.textRenderer.fontHeight);
+        return Math.max(0, Math.min(getHudY(name), maximum));
+    }
+
     @Override
     public void onInitializeClient() {
         loadHudPositions();
@@ -159,14 +169,15 @@ public final class HyPeRClient implements ClientModInitializer {
             if (client.player == null || client.options.hudHidden) return;
 
             if (isModuleEnabled("FPS Counter")) {
-                context.drawTextWithShadow(client.textRenderer, "FPS: " + client.getCurrentFps(),
-                    getHudX("FPS Counter"), getHudY("FPS Counter"), 0xFFE9D9FF);
+                String text = "FPS: " + client.getCurrentFps();
+                context.drawTextWithShadow(client.textRenderer, text,
+                    visibleHudX(client, "FPS Counter", text), visibleHudY(client, "FPS Counter"), 0xFFE9D9FF);
             }
             if (isModuleEnabled("Coordinates")) {
                 var pos = client.player.getBlockPos();
-                context.drawTextWithShadow(client.textRenderer,
-                    "XYZ: " + pos.getX() + " " + pos.getY() + " " + pos.getZ(),
-                    getHudX("Coordinates"), getHudY("Coordinates"), 0xFFE9D9FF);
+                String text = "XYZ: " + pos.getX() + " " + pos.getY() + " " + pos.getZ();
+                context.drawTextWithShadow(client.textRenderer, text,
+                    visibleHudX(client, "Coordinates", text), visibleHudY(client, "Coordinates"), 0xFFE9D9FF);
             }
             if (isModuleEnabled("Keystrokes")) {
                 String keys = (client.options.forwardKey.isPressed() ? "W" : "w") + "  "
@@ -174,7 +185,7 @@ public final class HyPeRClient implements ClientModInitializer {
                     + (client.options.backKey.isPressed() ? "S" : "s") + "  "
                     + (client.options.rightKey.isPressed() ? "D" : "d");
                 context.drawTextWithShadow(client.textRenderer, keys,
-                    getHudX("Keystrokes"), getHudY("Keystrokes"), 0xFFE9D9FF);
+                    visibleHudX(client, "Keystrokes", keys), visibleHudY(client, "Keystrokes"), 0xFFE9D9FF);
             }
         });
     }
