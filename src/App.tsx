@@ -55,6 +55,11 @@ export default function App() {
       window.localStorage.setItem("hyper-client-profiles-v1", JSON.stringify(profiles));
       window.localStorage.setItem("hyper-client-selected-profile-v1", selectedProfileId);
     } catch { setNotice("Could not save profile data in this app session. Check available storage."); }
+    const active = profiles.find(p => p.id === selectedProfileId);
+    if (active) {
+      setVersion(active.version);
+      setEnabled(active.enabledMods);
+    }
   }, [profiles, selectedProfileId]);
   const [notice, setNotice] = useState("HyPeR Client interface online. Game launching is not available in this build yet.");
   const [showProfile, setShowProfile] = useState(false);
@@ -67,8 +72,8 @@ export default function App() {
     setVersion(nextVersion);
     setProfiles(current => current.map(p => p.id === selectedProfileId ? { ...p, version: nextVersion } : p));
   };
-  const selectProfile = (id: string) => {
-    const next = profiles.find(p => p.id === id);
+  const selectProfile = (id: string, supplied?: GameProfile) => {
+    const next = supplied ?? profiles.find(p => p.id === id);
     if (!next) return;
     setSelectedProfileId(id);
     setVersion(next.version);
@@ -82,7 +87,7 @@ export default function App() {
       <div className="sidebar-bottom"><div className="status"><span className="status-dot"/> LAUNCHER ONLINE</div><div className="side-version">HYPER CLIENT <span>v0.1.0</span></div></div>
     </aside>
     <main className="main">
-      <header className="topbar"><div className="crumb">Workspace <span>/</span> <b>{page}</b></div><div className="top-actions"><button className="icon-btn" title="Help"><CircleHelp size={18}/></button><button className="profile-pill" onClick={() => setShowProfile(!showProfile)}><div className="avatar">H</div><span>{profile}</span><ChevronDown size={14}/></button>{showProfile && <div className="profile-menu"><button onClick={() => {selectProfile("default");setShowProfile(false)}}>Default profile</button><button onClick={() => {selectProfile("pvp");setShowProfile(false)}}>PvP profile</button><button onClick={() => {selectProfile("survival");setShowProfile(false)}}>Survival profile</button></div>}</div></header>
+      <header className="topbar"><div className="crumb">Workspace <span>/</span> <b>{page}</b></div><div className="top-actions"><button className="icon-btn" title="Help"><CircleHelp size={18}/></button><button className="profile-pill" onClick={() => setShowProfile(!showProfile)}><div className="avatar">H</div><span>{profile}</span><ChevronDown size={14}/></button>{showProfile && <div className="profile-menu">{profiles.map(p => <button key={p.id} onClick={() => {selectProfile(p.id);setShowProfile(false)}}>{p.name} profile</button>)}</div>}</div></header>
       <div className="content">
         {page === "Home" && <><div className="welcome"><div><div className="eyebrow"><Sparkles size={14}/> ONE LAUNCHER. EVERY PLAYSTYLE.</div><h1>Ready to <span>play?</span></h1><p>A launcher for every adventure, with a special focus on smooth, competitive PvP.</p></div><div className="build-tag"><span/> EARLY ACCESS BUILD</div></div>
           <div className="hero-grid"><section className="launch-card"><div className="card-glow"/><div className="launch-top"><span className="tiny-label">CURRENT CONFIGURATION</span><span className="loader-chip"><span/> VANILLA</span></div><div className="minecraft-art"><div className="cube cube-one"/><div className="cube cube-two"/><div className="cube cube-three"/><div className="terrain"/></div><div className="launch-info"><div><h2>Minecraft Java</h2><p><span className="green-dot"/> Ready to configure</p></div><div className="version-select"><label>VERSION</label><select value={version} onChange={e => changeVersion(e.target.value)}>{versions.slice(0, 100).map(v => <option key={v}>{v}</option>)}</select></div></div><button className="launch-button" onClick={() => setNotice("Minecraft launch is not available yet. The launcher backend and Microsoft sign-in must be completed first.")}><Play size={18} fill="currentColor"/> LAUNCH GAME</button><div className="launch-foot"><ShieldCheck size={14}/> Official account authentication planned <span>•</span> No password stored</div></section>
@@ -104,7 +109,7 @@ export default function App() {
 
 type GameProfile = { id: string; name: string; version: string; enabledMods: string[]; memoryMb: number };
 
-function ProfileManager({profiles,setProfiles,selectedProfileId,onSelect,versions,onNotice}:{profiles:GameProfile[];setProfiles:React.Dispatch<React.SetStateAction<GameProfile[]>>;selectedProfileId:string;onSelect:(id:string)=>void;versions:string[];onNotice:(message:string)=>void}) {
+function ProfileManager({profiles,setProfiles,selectedProfileId,onSelect,versions,onNotice}:{profiles:GameProfile[];setProfiles:React.Dispatch<React.SetStateAction<GameProfile[]>>;selectedProfileId:string;onSelect:(id:string, profile?:GameProfile)=>void;versions:string[];onNotice:(message:string)=>void}) {
   const [newName,setNewName] = useState("");
   const selected = profiles.find(p => p.id === selectedProfileId) ?? profiles[0];
   const update = (id:string, patch:Partial<GameProfile>) => setProfiles(current => current.map(p => p.id === id ? {...p,...patch} : p));
@@ -114,7 +119,7 @@ function ProfileManager({profiles,setProfiles,selectedProfileId,onSelect,version
     if (profiles.some(p => p.name.toLowerCase() === name.toLowerCase())) { onNotice("A profile with that name already exists."); return; }
     const id = "custom-" + Date.now().toString(36);
     setProfiles(current => [...current,{id,name,version:selected?.version ?? "1.21.4",enabledMods:[...(selected?.enabledMods ?? [])],memoryMb:selected?.memoryMb ?? 4096}]);
-    onSelect(id);
+    onSelect(id,{id,name,version:selected?.version ?? "1.21.4",enabledMods:[...(selected?.enabledMods ?? [])],memoryMb:selected?.memoryMb ?? 4096});
     setNewName("");
     onNotice("Created and saved the " + name + " profile.");
   };
