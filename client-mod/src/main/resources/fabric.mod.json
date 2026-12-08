@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "hyperclient",
+  "version": "${version}",
+  "name": "HyPeR Client",
+  "description": "HyPeR Client in-game menu and HUD editor.",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["com.hyperclient.mod.HyPeRClient"]
+  },
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "~1.21.4",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
