@@ -128,7 +128,24 @@ type GameProfile = { id: string; name: string; version: string; enabledMods: str
 function ProfileManager({profiles,setProfiles,selectedProfileId,onSelect,versions,onNotice}:{profiles:GameProfile[];setProfiles:React.Dispatch<React.SetStateAction<GameProfile[]>>;selectedProfileId:string;onSelect:(id:string, profile?:GameProfile)=>void;versions:string[];onNotice:(message:string)=>void}) {
   const [newName,setNewName] = useState("");
   const selected = profiles.find(p => p.id === selectedProfileId) ?? profiles[0];
+  const [nameDraft,setNameDraft] = useState(selected?.name ?? "");
+  useEffect(() => setNameDraft(selected?.name ?? ""), [selected?.id, selected?.name]);
   const update = (id:string, patch:Partial<GameProfile>) => setProfiles(current => current.map(p => p.id === id ? {...p,...patch} : p));
+  const commitName = () => {
+    const name = nameDraft.trim();
+    if (!name) {
+      setNameDraft(selected.name);
+      onNotice("Profile names cannot be empty.");
+      return;
+    }
+    if (profiles.some(p => p.id !== selected.id && p.name.trim().toLowerCase() === name.toLowerCase())) {
+      setNameDraft(selected.name);
+      onNotice("Another profile already uses that name.");
+      return;
+    }
+    update(selected.id,{name});
+    setNameDraft(name);
+  };
   const create = () => {
     const name = newName.trim();
     if (!name) { onNotice("Enter a name for the new profile."); return; }
@@ -161,7 +178,7 @@ function ProfileManager({profiles,setProfiles,selectedProfileId,onSelect,version
       </div>)}
     </div>
     <div className="mod-list">
-      <div className="mod-row"><div className="mod-copy"><b>Profile name</b><span>Rename this configuration</span></div><input aria-label="Profile name" value={selected.name} onChange={e => update(selected.id,{name:e.target.value})}/></div>
+      <div className="mod-row"><div className="mod-copy"><b>Profile name</b><span>Names must be non-empty and unique</span></div><input aria-label="Profile name" maxLength={40} value={nameDraft} onChange={e => setNameDraft(e.target.value)} onBlur={commitName} onKeyDown={e => { if (e.key === "Enter") e.currentTarget.blur(); }}/></div>
       <div className="mod-row"><div className="mod-copy"><b>Minecraft version</b><span>Saved independently for this profile</span></div><select value={selected.version} onChange={e => update(selected.id,{version:e.target.value})}>{versions.map(v => <option key={v} value={v}>{v}</option>)}</select></div>
       <div className="mod-row"><div className="mod-copy"><b>Memory preference</b><span>Saved preference; runtime allocation is not connected yet</span></div><select value={selected.memoryMb} onChange={e => update(selected.id,{memoryMb:Number(e.target.value)})}><option value={2048}>2 GB</option><option value={3072}>3 GB</option><option value={4096}>4 GB</option><option value={6144}>6 GB</option><option value={8192}>8 GB</option></select></div>
       <div className="mod-row"><div className="mod-copy"><b>Selected client mods</b><span>Profile-specific selections; file isolation is a later milestone</span></div><span className="tag">{selected.enabledMods.length} selected</span></div>
