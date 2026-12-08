@@ -16,7 +16,7 @@ permissions:
 jobs:
   frontend-check:
     name: Validate launcher frontend
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -28,7 +28,7 @@ jobs:
         run: npm run build
   desktop:
     name: Build Windows launcher installer
-    runs-on: windows-latest
+    runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -50,7 +50,7 @@ jobs:
           if-no-files-found: error
   fabric-mod:
     name: Build Minecraft Fabric mod (1.21.4)
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: client-mod
