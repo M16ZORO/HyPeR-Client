@@ -87,12 +87,12 @@ async fn install_modrinth_mod(project_id: String, game_version: String, loader: 
     if bytes.is_empty() || bytes.len() > 200 * 1024 * 1024 {
         return Err("Downloaded mod file is empty or exceeds the 200 MB safety limit.".into());
     }
-    if let Some(expected) = file["hashes"]["sha512"].as_str() {
-        use sha2::{Digest, Sha512};
-        let actual = format!("{:x}", Sha512::digest(&bytes));
-        if !actual.eq_ignore_ascii_case(expected) {
-            return Err("Downloaded mod failed its SHA-512 integrity check; the file was not installed.".into());
-        }
+    let expected = file["hashes"]["sha512"].as_str()
+        .ok_or("Modrinth did not provide a SHA-512 hash; refusing an unverifiable download")?;
+    use sha2::{Digest, Sha512};
+    let actual = format!("{:x}", Sha512::digest(&bytes));
+    if !actual.eq_ignore_ascii_case(expected) {
+        return Err("Downloaded mod failed its SHA-512 integrity check; the file was not installed.".into());
     }
 
     let mods_dir = PathBuf::from(get_game_directory()?).join("mods");
@@ -159,19 +159,28 @@ async fn install_fabric(game_version: String, loader_version: Option<String>) ->
     let installer = installer_versions.as_array().and_then(|a| a.first())
         .and_then(|v| v["version"].as_str()).ok_or("Fabric did not publish an installer version")?;
     let url = format!("https://maven.fabricmc.net/net/fabricmc/fabric-installer/{installer}/fabric-installer-{installer}.jar");
-    let bytes = client.get(url).send().await.map_err(|e| format!("Could not download Fabric installer: {e}"))?
-        .error_for_status().map_err(|e| format!("Fabric installer download failed: {e}"))?
-        .bytes().await.map_err(|e| format!("Could not read Fabric installer: {e}"))?;
-    let installer_path = env::temp_dir().join(format!("hyper-fabric-installer-{installer}.jar"));
+    let response = client.get(url).send().await
+        .map_err(|e| format!("Could not download Fabric installer: {e}"))?
+        .error_for_status().map_err(|e| format!("Fabric installer download failed: {e}"))?;
+    const MAX_FABRIC_INSTALLER_BYTES: u64 = 30 * 1024 * 1024;
+    if response.content_length().is_some_and(|size| size > MAX_FABRIC_INSTALLER_BYTES) {
+        return Err("Fabric installer exceeds the 30 MB safety limit.".into());
+    }
+    let bytes = response.bytes().await.map_err(|e| format!("Could not read Fabric installer: {e}"))?;
+    if bytes.is_empty() || bytes.len() as u64 > MAX_FABRIC_INSTALLER_BYTES || !bytes.starts_with(b"PK\\x03\\x04") {
+        return Err("Fabric installer download is invalid, empty, or exceeds the 30 MB safety limit.".into());
+    }
+    let installer_path = env::temp_dir().join(format!("hyper-fabric-installer-{}-{installer}.jar", std::process::id()));
     fs::write(&installer_path, &bytes).map_err(|e| format!("Could not save Fabric installer: {e}"))?;
-    let output = Command::new("java")
+    let launch_result = Command::new("java")
         .arg("-jar").arg(&installer_path).arg("client")
         .arg("-dir").arg(&game_dir)
         .arg("-mcversion").arg(&game_version)
         .arg("-loader").arg(&loader)
         .arg("-noprofile")
-        .output().map_err(|e| format!("Could not start Fabric installer: {e}"))?;
+        .output();
     let _ = fs::remove_file(&installer_path);
+    let output = launch_result.map_err(|e| format!("Could not start Fabric installer: {e}"))?;
     if !output.status.success() {
         let detail = String::from_utf8_lossy(&output.stderr);
         return Err(format!("Fabric installation failed: {}", detail.lines().last().unwrap_or("installer exited unsuccessfully")));
