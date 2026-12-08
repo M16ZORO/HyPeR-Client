@@ -85,16 +85,36 @@ jobs:
                 $javaCandidates += Get-ChildItem $root -Filter java.exe -File -Recurse -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }
               }
             }
-            $javaExe = $javaCandidates | Where-Object { Test-Path $_ } | Select-Object -Unique | Select-Object -First 1
-            if (-not $javaExe) { throw "Java was installed but java.exe could not be located. JAVA_HOME='$env:JAVA_HOME'; PATH='$env:PATH'." }
-            $javaHome = Split-Path (Split-Path $javaExe -Parent) -Parent
-            $versionOutput = & $javaExe -version 2>&1
-            $versionOutput | ForEach-Object { Write-Host $_ }
-            if ($LASTEXITCODE -ne 0 -or (($versionOutput -join " ") -notmatch 'version "21([.]|")')) {
-              throw "The Fabric build requires Java 21. Located '$javaExe' but its version was not Java 21."
+            # Test every discovered runtime and explicitly select Java 21.
+            # Do not trust JAVA_HOME/PATH ordering: the image may also contain JDK 25.
+            $javaExe = $null
+            $javaHome = $null
+            foreach ($candidate in ($javaCandidates | Where-Object { $_ -and (Test-Path $_) } | Select-Object -Unique)) {
+              $stdoutFile = Join-Path $env:TEMP ("hyper-java-out-" + [guid]::NewGuid().ToString("N") + ".txt")
+              $stderrFile = Join-Path $env:TEMP ("hyper-java-err-" + [guid]::NewGuid().ToString("N") + ".txt")
+              try {
+                $process = Start-Process -FilePath $candidate -ArgumentList "-version" -Wait -PassThru -NoNewWindow -RedirectStandardOutput $stdoutFile -RedirectStandardError $stderrFile
+                $versionText = ""
+                if (Test-Path $stdoutFile) { $versionText += Get-Content $stdoutFile -Raw }
+                if (Test-Path $stderrFile) { $versionText += Get-Content $stderrFile -Raw }
+                Write-Host "Java candidate: $candidate"
+                Write-Host $versionText
+                if ($process.ExitCode -eq 0 -and $versionText -match 'version "21([.]|")') {
+                  $javaExe = $candidate
+                  $javaHome = Split-Path (Split-Path $candidate -Parent) -Parent
+                  break
+                }
+              }
+              finally {
+                Remove-Item $stdoutFile, $stderrFile -Force -ErrorAction SilentlyContinue
+              }
+            }
+            if (-not $javaExe) {
+              throw "The Fabric build requires Java 21, but no Java 21 runtime was found. Discovered candidates: $($javaCandidates -join '; ')"
             }
             $env:JAVA_HOME = $javaHome
             $env:PATH = "$(Join-Path $javaHome 'bin');$env:PATH"
+            Write-Host "Selected Java 21: $javaExe"
             Write-Host "Using JAVA_HOME=$env:JAVA_HOME"
             gradle --version
             if ($LASTEXITCODE -ne 0) { throw "Gradle is not available." }
