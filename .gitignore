@@ -7,3 +7,19 @@ src-tauri/gen
 !.env.example
 *.log
 .DS_Store
+
+# Gradle and Fabric build outputs
+.gradle/
+client-mod/.gradle/
+client-mod/build/
+
+# Java development files
+*.class
+*.hprof
+hs_err_pid*.log
+.idea/
+*.iml
+local.properties
+
+# Rust build output
+target/
