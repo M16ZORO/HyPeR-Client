@@ -1,3 +1,4 @@
+// HyPeR Client project code/configuration developed with assistance from ChatGPT (OpenAI). Third-party tools retain their own authorship and licenses.
 package com.hyperclient.mod;
 
 import net.minecraft.client.gui.DrawContext;
