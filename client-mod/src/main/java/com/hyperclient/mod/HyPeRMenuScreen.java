@@ -61,8 +61,8 @@ public final class HyPeRMenuScreen extends Screen {
     }
 
     private void drawHudWidget(DrawContext context, String name, String sample, int accent) {
-        int x = width / 2 - 145 + HyPeRClient.getHudX(name);
-        int y = height / 2 - 48 + HyPeRClient.getHudY(name);
+        int x = HyPeRClient.getHudX(name);
+        int y = HyPeRClient.getHudY(name);
         int w = textRenderer.getWidth(sample) + 18;
         context.fill(x, y, x + w, y + 22, 0xCC21182D);
         context.fill(x, y, x + 3, y + 22, accent);
@@ -74,8 +74,8 @@ public final class HyPeRMenuScreen extends Screen {
         if (page == 1 && button == 0) {
             String[] names = {"FPS Counter", "Coordinates", "Keystrokes"};
             for (String name : names) {
-                int x = width / 2 - 145 + HyPeRClient.getHudX(name);
-                int y = height / 2 - 48 + HyPeRClient.getHudY(name);
+                int x = HyPeRClient.getHudX(name);
+                int y = HyPeRClient.getHudY(name);
                 int w = name.equals("Coordinates") ? 135 : 90;
                 if (mouseX >= x && mouseX <= x + w && mouseY >= y && mouseY <= y + 22) {
                     dragging = name;
@@ -91,8 +91,8 @@ public final class HyPeRMenuScreen extends Screen {
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
         if (page == 1 && dragging != null && button == 0) {
-            int x = (int) mouseX - dragOffsetX - (width / 2 - 145);
-            int y = (int) mouseY - dragOffsetY - (height / 2 - 48);
+            int x = (int) mouseX - dragOffsetX;
+            int y = (int) mouseY - dragOffsetY;
             HyPeRClient.setHudPosition(dragging, x, y);
             return true;
         }
