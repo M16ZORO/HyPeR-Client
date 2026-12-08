@@ -28,6 +28,6 @@
     "targets": ["nsis"],
     "shortDescription": "HyPeR Client Minecraft launcher",
     "longDescription": "A custom Minecraft Java launcher and client.",
-    "icon": []
+    "icon": ["icons/icon.ico"]
   }
 }
