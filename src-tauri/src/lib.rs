@@ -36,7 +36,7 @@ async fn fetch_minecraft_manifest() -> Result<Value, String> {
 
 #[tauri::command]
 async fn search_modrinth_mods(query: String, game_version: Option<String>, loader: Option<String>) -> Result<Value, String> {
-    if query.len() > 200 {
+    if query.chars().count() > 200 {
         return Err("Search query must be 200 characters or fewer.".into());
     }
     if game_version.as_deref().is_some_and(|version| !version.is_empty() && !safe_version(version)) {
