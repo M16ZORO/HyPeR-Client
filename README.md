@@ -1,6 +1,6 @@
 # HyPeR Client
 
-< [![Beta](https://img.shields.io/badge/status-BETA-orange)](#beta-status) >
+[![Beta](https://img.shields.io/badge/status-BETA-orange)](#beta-status)
 
 A Windows-first, general-purpose Minecraft: Java Edition launcher with an original dark purple/black interface and a strong PvP focus. HyPeR Client is designed for competitive players without leaving out Survival, SMP, and other playstyles.
 
