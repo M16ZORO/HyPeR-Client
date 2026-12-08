@@ -48,7 +48,7 @@ See [CREDITS.md](CREDITS.md) for the fuller development attribution and [THIRD_P
 
 Community help is welcome, including code contributions, testing, bug reports, documentation, UI/UX ideas, and compatibility feedback.
 
-**Want to help?** The developer's Discord contact is listed in [CONTRIBUTING.md](CONTRIBUTING.md). The Discord username will be added there before the public contribution announcement.
+**Want to help?** Contact the developer on Discord: **`hyper.cs`**. Contribution instructions and contact details are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Please read the contribution guide before opening a pull request. The repository is currently private while the maintainer prepares it for public release; it has not been made public yet.
 
