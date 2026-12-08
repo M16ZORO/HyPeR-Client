@@ -15,7 +15,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: hyper-client-windows-build-\${{ github.ref }}
+  group: hyper-client-windows-build-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   frontend-check:
