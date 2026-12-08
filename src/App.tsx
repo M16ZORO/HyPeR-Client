@@ -56,13 +56,52 @@ export default function App() {
         {page === "Modpacks" && <PagePlaceholder icon={<Download/>} title="Modpacks" desc="Import, export, and manage complete modded Minecraft setups." action="Import modpack" onAction={() => setNotice("Modpack import will be enabled with the profile and file validation service.")}/>}
         {page === "Servers" && <PagePlaceholder icon={<Compass/>} title="Server browser" desc="Keep your favorite worlds close. Add servers and launch directly into multiplayer." action="Add server" onAction={() => setNotice("Server management is not connected to persistent storage yet.")}/>}
         {page === "Profiles" && <PagePlaceholder icon={<UserRound/>} title="Game profiles" desc="Keep separate versions, mods, memory settings, and worlds organized." action="Create profile" onAction={() => setNotice("Profile creation and isolated game directories are planned.")}/>}
-        {page === "Settings" && <PagePlaceholder icon={<Settings/>} title="Settings" desc="Fine-tune memory allocation, Java runtime, game directory, and launcher behavior." action="Check for updates" onAction={() => setNotice("Updater is not configured yet.")}/>}
+        {page === "Settings" && <SetupPage version={version} onNotice={setNotice}/> }
         <div className="notice-bar"><Activity size={15}/><span>{notice}</span><button onClick={() => setNotice("Launcher interface ready. Game installation is not configured yet.")}>Dismiss</button></div>
         <footer><span>HyPeR Client <b>•</b> Built for your next adventure.</span><span><span className="green-dot"/> All systems nominal</span></footer>
       </div>
     </main>
   </div>;
 }
-function PagePlaceholder({icon,title,desc,action,onAction}:{icon:React.ReactNode,title:string,desc:string,action:string,onAction:()=>void}) {
+
+function SetupPage({version,onNotice}:{version:string,onNotice:(message:string)=>void}) {
+  const [java,setJava] = useState("Not checked");
+  const [gameDir,setGameDir] = useState("Loading game directory...");
+  const [busy,setBusy] = useState(false);
+  const [fabric,setFabric] = useState("Not installed");
+  useEffect(() => {
+    invoke<{available:boolean;version:string}>("detect_java")
+      .then(v => setJava(v.version))
+      .catch(e => setJava(String(e)));
+    invoke<string>("get_game_directory")
+      .then(setGameDir)
+      .catch(e => setGameDir(String(e)));
+  }, []);
+  const install = async () => {
+    setBusy(true);
+    try {
+      const result = await invoke<string>("install_fabric", {gameVersion:version,loaderVersion:null});
+      setFabric(result);
+      onNotice(result);
+    } catch (e) {
+      setFabric(String(e));
+      onNotice("Fabric setup: " + String(e));
+    } finally { setBusy(false); }
+  };
+  return <div className="placeholder">
+    <div className="placeholder-icon"><Settings/></div>
+    <div className="eyebrow">WINDOWS GAME SETUP</div>
+    <h1>Launcher <span>Setup</span></h1>
+    <p>Check Java, locate your Minecraft directory, and install Fabric for the selected release.</p>
+    <div className="mod-list">
+      <div className="mod-row"><div className="mod-symbol"><Activity size={19}/></div><div className="mod-copy"><b>Java runtime</b><span>{java}</span></div></div>
+      <div className="mod-row"><div className="mod-symbol"><Box size={19}/></div><div className="mod-copy"><b>Minecraft directory</b><span>{gameDir}</span></div></div>
+      <div className="mod-row"><div className="mod-symbol"><Download size={19}/></div><div className="mod-copy"><b>Fabric Loader</b><span>{fabric}</span></div></div>
+    </div>
+    <button className="primary-small" disabled={busy} onClick={install}><Download size={16}/>{busy ? "Installing Fabric..." : "Install Fabric for " + version}</button>
+    <div className="placeholder-note"><ShieldCheck size={16}/> Uses the official Fabric metadata and installer. A compatible Java runtime is required.</div>
+  </div>;
+}
+\nfunction PagePlaceholder({icon,title,desc,action,onAction}:{icon:React.ReactNode,title:string,desc:string,action:string,onAction:()=>void}) {
  return <div className="placeholder"><div className="placeholder-icon">{icon}</div><div className="eyebrow">HYPER WORKSPACE</div><h1>{title}</h1><p>{desc}</p><button className="primary-small" onClick={onAction}><Plus size={16}/>{action}</button><div className="placeholder-note"><Newspaper size={16}/> This section is part of the launcher foundation. Backend integration is next.</div></div>;
 }
