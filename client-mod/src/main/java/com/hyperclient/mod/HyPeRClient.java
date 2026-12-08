@@ -15,8 +15,10 @@ import net.minecraft.client.util.InputUtil;
 import org.lwjgl.glfw.GLFW;
 
 import java.io.IOException;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -78,6 +80,7 @@ public final class HyPeRClient implements ClientModInitializer {
         Path config = hudConfigPath();
         if (!Files.isRegularFile(config)) return;
         try {
+            if (Files.size(config) > 64 * 1024) return;
             JsonObject root = JsonParser.parseString(Files.readString(config)).getAsJsonObject();
             JsonElement modulesElement = root.get("modules");
             if (modulesElement != null && modulesElement.isJsonObject()) {
@@ -115,12 +118,22 @@ public final class HyPeRClient implements ClientModInitializer {
             value.addProperty("y", position[1]);
             root.add(name, value);
         });
+        Path temporary = null;
         try {
             Path config = hudConfigPath();
             Files.createDirectories(config.getParent());
-            Files.writeString(config, root.toString());
+            temporary = config.resolveSibling(config.getFileName().toString() + ".tmp");
+            Files.writeString(temporary, root.toString());
+            try {
+                Files.move(temporary, config, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException ignored) {
+                Files.move(temporary, config, StandardCopyOption.REPLACE_EXISTING);
+            }
         } catch (IOException ignored) {
-            // A settings write failure should not crash Minecraft.
+            if (temporary != null) {
+                try { Files.deleteIfExists(temporary); } catch (IOException cleanupIgnored) { }
+            }
+            // A settings write failure should not crash Minecraft or destroy the previous config.
         }
     }
 
