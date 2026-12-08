@@ -12,7 +12,10 @@ HyPeR Client builds on tools and libraries maintained by their respective author
 
 ## Project maintainer contact
 
-**Discord:** `hyper.cs` — contact the maintainer about contributing, testing, and project collaboration. The username is also listed in [CONTRIBUTING.md](CONTRIBUTING.md).
+- **Discord:** `hyper.cs`
+- **Reddit:** [u/ITACHI_0112](https://www.reddit.com/user/ITACHI_0112/)
+
+Contact the maintainer about contributing, testing, and project collaboration.
 
 ## Community contributors
 
