@@ -1,19 +1,21 @@
 package com.hyperclient.mod;
 
-import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.loader.api.FabricLoader;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
 import org.lwjgl.glfw.GLFW;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -42,6 +44,70 @@ public final class HyPeRClient implements ClientModInitializer {
         MODULES.put(name, !isModuleEnabled(name));
     }
 
+    public static int getHudX(String name) {
+        int[] position = HUD_POSITIONS.get(name);
+        return position == null ? 8 : position[0];
+    }
+
+    public static int getHudY(String name) {
+        int[] position = HUD_POSITIONS.get(name);
+        return position == null ? 8 : position[1];
+    }
+
+    public static void setHudPosition(String name, int x, int y) {
+        if (!HUD_POSITIONS.containsKey(name)) return;
+        HUD_POSITIONS.put(name, new int[]{Math.max(0, Math.min(x, 10000)), Math.max(0, Math.min(y, 10000))});
+        saveHudPositions();
+    }
+
+    public static void resetHudPositions() {
+        HUD_POSITIONS.put("FPS Counter", new int[]{8, 8});
+        HUD_POSITIONS.put("Coordinates", new int[]{8, 22});
+        HUD_POSITIONS.put("Keystrokes", new int[]{8, 36});
+        saveHudPositions();
+    }
+
+    private static Path hudConfigPath() {
+        return FabricLoader.getInstance().getConfigDir().resolve("hyperclient-hud.json");
+    }
+
+    private static void loadHudPositions() {
+        Path config = hudConfigPath();
+        if (!Files.isRegularFile(config)) return;
+        try {
+            JsonObject root = JsonParser.parseString(Files.readString(config)).getAsJsonObject();
+            for (String name : HUD_POSITIONS.keySet()) {
+                JsonElement value = root.get(name);
+                if (value == null || !value.isJsonObject()) continue;
+                JsonObject position = value.getAsJsonObject();
+                if (position.has("x") && position.has("y")) {
+                    int x = position.get("x").getAsInt();
+                    int y = position.get("y").getAsInt();
+                    HUD_POSITIONS.put(name, new int[]{Math.max(0, Math.min(x, 10000)), Math.max(0, Math.min(y, 10000))});
+                }
+            }
+        } catch (Exception ignored) {
+            // Keep safe defaults if the user's HUD settings file is missing or malformed.
+        }
+    }
+
+    private static void saveHudPositions() {
+        JsonObject root = new JsonObject();
+        HUD_POSITIONS.forEach((name, position) -> {
+            JsonObject value = new JsonObject();
+            value.addProperty("x", position[0]);
+            value.addProperty("y", position[1]);
+            root.add(name, value);
+        });
+        try {
+            Path config = hudConfigPath();
+            Files.createDirectories(config.getParent());
+            Files.writeString(config, root.toString());
+        } catch (IOException ignored) {
+            // A settings write failure should not crash Minecraft.
+        }
+    }
+
     @Override
     public void onInitializeClient() {
         loadHudPositions();
@@ -60,27 +126,26 @@ public final class HyPeRClient implements ClientModInitializer {
         });
 
         HudRenderCallback.EVENT.register((context, tickCounter) -> {
-            var client = net.minecraft.client.MinecraftClient.getInstance();
+            MinecraftClient client = MinecraftClient.getInstance();
             if (client.player == null || client.options.hudHidden) return;
 
-            int y = 8;
             if (isModuleEnabled("FPS Counter")) {
-                context.drawTextWithShadow(client.textRenderer, "FPS: " + client.getCurrentFps(), 8, y, 0xFFE9D9FF);
-                y += 12;
+                context.drawTextWithShadow(client.textRenderer, "FPS: " + client.getCurrentFps(),
+                    getHudX("FPS Counter"), getHudY("FPS Counter"), 0xFFE9D9FF);
             }
             if (isModuleEnabled("Coordinates")) {
                 var pos = client.player.getBlockPos();
                 context.drawTextWithShadow(client.textRenderer,
                     "XYZ: " + pos.getX() + " " + pos.getY() + " " + pos.getZ(),
-                    8, y, 0xFFE9D9FF);
-                y += 12;
+                    getHudX("Coordinates"), getHudY("Coordinates"), 0xFFE9D9FF);
             }
             if (isModuleEnabled("Keystrokes")) {
                 String keys = (client.options.forwardKey.isPressed() ? "W" : "w") + "  "
                     + (client.options.leftKey.isPressed() ? "A" : "a") + "  "
                     + (client.options.backKey.isPressed() ? "S" : "s") + "  "
                     + (client.options.rightKey.isPressed() ? "D" : "d");
-                context.drawTextWithShadow(client.textRenderer, keys, 8, y, 0xFFE9D9FF);
+                context.drawTextWithShadow(client.textRenderer, keys,
+                    getHudX("Keystrokes"), getHudY("Keystrokes"), 0xFFE9D9FF);
             }
         });
     }
