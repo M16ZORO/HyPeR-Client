@@ -65,6 +65,11 @@ jobs:
           name: Build Fabric in-game client mod
           command: |
             $ErrorActionPreference = "Stop"
+            $javaRoot = Join-Path $env:ProgramFiles "Eclipse Adoptium"
+            $javaHome = Get-ChildItem $javaRoot -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -like "jdk-21*" } | Sort-Object Name -Descending | Select-Object -First 1 -ExpandProperty FullName
+            if (-not $javaHome) { throw "A Java 21 JDK installation was not found under $javaRoot." }
+            $env:JAVA_HOME = $javaHome
+            $env:PATH = "$javaHome\bin;$env:PATH"
             java -version
             if ($LASTEXITCODE -ne 0) { throw "Java 21 runtime is not available." }
             gradle --version
