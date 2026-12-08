@@ -142,15 +142,21 @@ async fn install_modrinth_mod(project_id: String, game_version: String, loader: 
 
 #[tauri::command]
 fn detect_java() -> Result<Value, String> {
-    let output = Command::new("java").arg("-version").output()
-        .map_err(|_| "Java was not found on PATH. Install a Java runtime or configure a runtime path.".to_string())?;
+    let java_path = java_executable();
+    let output = Command::new(&java_path).arg("-version").output()
+        .map_err(|_| "Java was not found. Set JAVA_HOME or add the Java bin directory to PATH.".to_string())?;
     if !output.status.success() { return Err("Java is installed but could not be executed.".into()); }
     let text = String::from_utf8_lossy(&output.stderr).to_string()
         + &String::from_utf8_lossy(&output.stdout);
     let version = text.lines().find(|line| line.contains("version"))
         .unwrap_or("Java detected").trim().to_string();
     let major = parse_java_major(&text).ok_or("Java was found, but its version could not be determined.")?;
-    Ok(serde_json::json!({ "available": true, "version": version, "major": major }))
+    Ok(serde_json::json!({
+        "available": true,
+        "version": version,
+        "major": major,
+        "path": java_path.to_string_lossy()
+    }))
 }
 
 #[tauri::command]
@@ -166,8 +172,9 @@ fn get_game_directory() -> Result<String, String> {
 #[tauri::command]
 async fn install_fabric(game_version: String, loader_version: Option<String>) -> Result<String, String> {
     if !safe_version(&game_version) { return Err("Invalid Minecraft version identifier.".into()); }
-    let java = Command::new("java").arg("-version").output()
-        .map_err(|_| "Java is required. Install a compatible Java runtime first.".to_string())?;
+    let java_path = java_executable();
+    let java = Command::new(&java_path).arg("-version").output()
+        .map_err(|_| "Java is required. Set JAVA_HOME or add a compatible Java runtime to PATH.".to_string())?;
     if !java.status.success() { return Err("Java could not be started.".into()); }
     let java_text = String::from_utf8_lossy(&java.stderr).to_string()
         + &String::from_utf8_lossy(&java.stdout);
@@ -233,7 +240,7 @@ async fn install_fabric(game_version: String, loader_version: Option<String>) ->
         return Err(format!("Could not save Fabric installer: {error}"));
     }
     drop(installer_file);
-    let launch_result = Command::new("java")
+    let launch_result = Command::new(&java_path)
         .arg("-jar").arg(&installer_path).arg("client")
         .arg("-dir").arg(&game_dir)
         .arg("-mcversion").arg(&game_version)
@@ -254,6 +261,19 @@ async fn install_fabric(game_version: String, loader_version: Option<String>) ->
         });
     }
     Ok(format!("Fabric Loader {loader} installed for Minecraft {game_version} in {}", game_dir.display()))
+}
+
+fn java_executable() -> PathBuf {
+    let executable = if cfg!(windows) { "java.exe" } else { "java" };
+    for variable in ["JAVA_HOME", "JDK_HOME"] {
+        if let Some(home) = env::var_os(variable) {
+            let candidate = PathBuf::from(home).join("bin").join(executable);
+            if candidate.is_file() {
+                return candidate;
+            }
+        }
+    }
+    PathBuf::from(executable)
 }
 
 fn parse_java_major(output: &str) -> Option<u32> {
