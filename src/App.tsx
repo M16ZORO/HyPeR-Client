@@ -30,7 +30,10 @@ export default function App() {
       { id: "survival", name: "Survival", version: "1.21.4", enabledMods: ["Sodium", "Lithium"], memoryMb: 4096 }
     ];
   });
-  const [selectedProfileId, setSelectedProfileId] = useState(() => window.localStorage.getItem("hyper-client-selected-profile-v1") || "default");
+  const [selectedProfileId, setSelectedProfileId] = useState(() => {
+    try { return window.localStorage.getItem("hyper-client-selected-profile-v1") || "default"; }
+    catch { return "default"; }
+  });
   const selectedProfile = profiles.find(p => p.id === selectedProfileId) ?? profiles[0];
   const [version, setVersion] = useState(selectedProfile?.version ?? "1.21.4");
   const [versions, setVersions] = useState<string[]>(["1.21.4", "1.21.3", "1.20.1", "1.19.4", "1.18.2"]);
