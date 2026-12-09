@@ -97,7 +97,7 @@ public final class HyPeRMenuScreen extends Screen {
                     int row = index / 2;
                     int x = left + 15 + column * 180;
                     int y = top + 108 + row * 38;
-                    boolean enabled = HyPeRClient.isModuleEnabled(module.name());
+                    boolean enabled = HyPeRClient.isModuleEnabled(module.id());
                     boolean hovered = mouseX >= x && mouseX <= x + 170 && mouseY >= y && mouseY <= y + 32;
                     context.fill(x, y, x + 170, y + 32, hovered ? 0xFF392746 : 0xFF21182D);
                     context.fill(x, y, x + 3, y + 32, enabled ? 0xFF9B5CFF : 0xFF51445E);
@@ -171,7 +171,7 @@ public final class HyPeRMenuScreen extends Screen {
                     int x = left + 15 + column * 180;
                     int y = top + 108 + row * 38;
                     if (mouseX >= x && mouseX <= x + 170 && mouseY >= y && mouseY <= y + 32) {
-                        HyPeRClient.toggleModule(visibleModules.get(index).name());
+                        HyPeRClient.toggleModule(visibleModules.get(index).id());
                         return true;
                     }
                 }
