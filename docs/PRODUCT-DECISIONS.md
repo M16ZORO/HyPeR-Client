@@ -37,9 +37,9 @@ The goal is 1.8.9 through the latest stable Minecraft Java release, including in
 
 ## Complete rebuild and quality standard
 
-The project is being treated as a complete rebuild from the ground up. Existing source code is an auditable starting point, not an untouchable baseline: preserve sound implementations, refactor fragile areas, and replace components whose design creates avoidable compatibility or maintenance problems. The rebuild progress baseline is 0%; this resets the rebuild tracker, not Git history.
+The project is undergoing a complete rebuild from the ground up because development exposed numerous problems: incomplete launcher-to-game integration, unfinished authentication and launch flows, compatibility gaps across Minecraft generations, and defects revealed by automated validation. Extending an inconsistent foundation without addressing these issues would create unnecessary maintenance and reliability risks. Existing source code is an auditable starting point, not an untouchable baseline: preserve sound implementations, refactor fragile areas, and replace components whose design creates avoidable compatibility or maintenance problems. The rebuild progress baseline is 0%; this resets the rebuild tracker, not Git history.
 
-The release quality objective is zero known defects. Do not describe the software as error-free merely because it compiles or CI is green. Each component must pass code review, relevant unit/integration tests, security and data-preservation checks, compatibility checks, and in-game validation before it is marked complete. Absolute absence of all possible bugs cannot be guaranteed honestly.
+The goal is a complete, stable, and error-free product, with zero known defects at release. Do not claim that the software is error-free merely because it compiles or CI is green. Each component must pass code review, relevant unit/integration tests, security and data-preservation checks, compatibility checks, and in-game validation before it is marked complete. No process can honestly prove that every possible undiscovered bug is absent, so the release standard is to identify and fix every defect the required verification can detect.
 
 ## Implementation status
 
