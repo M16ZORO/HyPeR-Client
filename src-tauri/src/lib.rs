@@ -909,6 +909,25 @@ fn mojang_runtime_platform_key() -> Result<&'static str, String> {
     }
 }
 
+
+fn write_atomic_new_file(path: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
+    let parent = path.parent().ok_or("Download destination has no parent directory.")?;
+    ensure_real_directory(parent)?;
+    let filename = path.file_name().and_then(|name| name.to_str())
+        .ok_or("Download destination filename is invalid.")?;
+    let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
+    let temporary = parent.join(format!(".{filename}.{}.{nonce}.download", std::process::id()));
+    if let Err(error) = write_new_file(&temporary, bytes) {
+        let _ = fs::remove_file(&temporary);
+        return Err(error);
+    }
+    if let Err(error) = fs::rename(&temporary, path) {
+        let _ = fs::remove_file(&temporary);
+        return Err(format!("Could not finalize downloaded file {}: {error}", path.display()));
+    }
+    Ok(())
+}
+
 async fn download_verified_runtime_file(
     client: &reqwest::Client,
     root: &std::path::Path,
@@ -952,7 +971,7 @@ async fn download_verified_runtime_file(
     if bytes.len() as u64 != size || !sha1_hex(&bytes).eq_ignore_ascii_case(hash) {
         return Err(format!("Java runtime file {relative} failed size or SHA-1 verification."));
     }
-    write_new_file(&destination, &bytes)
+    write_atomic_new_file(&destination, &bytes)
 }
 
 #[tauri::command]
