@@ -45,7 +45,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             src-tauri/target
-          key: windows-cargo-${{ runner.os }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+          key: windows-cargo-${{ runner.os }}-${{ hashFiles('src-tauri/Cargo.lock') }}-${{ hashFiles('src-tauri/src/**') }}
           restore-keys: |
             windows-cargo-${{ runner.os }}-${{ hashFiles('src-tauri/Cargo.lock') }}-
       - uses: dtolnay/rust-toolchain@stable
