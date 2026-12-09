@@ -109,7 +109,7 @@ The goal is a complete, stable, and error-free product with zero known defects a
 
 The repository contains a Tauri/React launcher foundation and one Fabric client-mod implementation targeting Minecraft 1.21.4. The modern mod now has a registry-backed module center, live search, category filters, clickable module toggles, Auto Sprint, and a HUD for keystrokes, FPS, coordinates, and multiplayer ping. Module/HUD settings persist in the existing configuration file, with migration support for the original flat HUD-position format. The workflow still builds the 1.21.4 Fabric mod only; no legacy adapter is implemented yet.
 
-The launcher now includes local persistent server add/list/remove commands with input validation. The repository does **not** yet contain the complete all-in-one feature set described above, a working end-to-end authenticated Minecraft launch pipeline, or a verified 1.8.9 adapter. Do not advertise universal compatibility or feature parity until those pieces are implemented and tested.
+The launcher now includes local persistent server add/list/remove commands with input validation. It also has an initial official Minecraft version-metadata resolver: it resolves an exact version from Mojang's manifest, checks that the metadata URL belongs to the official Mojang metadata host, verifies that the returned metadata ID matches the request, validates the client JAR URL against the official Mojang download hosts, validates the SHA-1 checksum shape and non-zero file size, and checks the asset-index metadata URL. This is a foundation for provisioning, not a complete installer: client JAR, libraries, assets, natives, Java runtime provisioning, classpath construction, authenticated arguments, and process supervision are still missing. The repository does **not** yet contain a working end-to-end authenticated Minecraft launch pipeline or a verified 1.8.9 adapter. Do not advertise universal compatibility or feature parity until those pieces are implemented and tested.
 
 ## Implementation order
 
@@ -117,7 +117,8 @@ The launcher now includes local persistent server add/list/remove commands with 
 2. Expand the modern Fabric implementation and its automated tests.
 3. Add the dedicated 1.8.9 adapter and compatibility checks.
 4. Add intermediate version/loader adapters in maintainable batches.
-5. Complete official Microsoft authentication and the vanilla/Fabric installation and game-launch pipeline.
-6. Connect profile-aware mod activation, dependency resolution, and modpack import/export.
-7. Add direct server joining, updater, localization, and final release packaging.
-8. Run compatibility and performance gates before marking each target stable.
+5. Complete the vanilla provisioning engine in layers: client JAR download and SHA-1 verification; library rule evaluation and artifact/native downloads; asset-index and asset-object downloads; then Java runtime provisioning.
+6. Complete official Microsoft authentication and secure token storage, then construct authenticated JVM arguments and supervise game processes.
+7. Connect profile-aware mod activation, dependency resolution, and modpack import/export.
+8. Add direct server joining, updater, localization, and final release packaging.
+9. Run compatibility and performance gates before marking each target stable.
