@@ -404,8 +404,12 @@ fn detect_os_version() -> String {
     let command = Command::new("uname").arg("-r").output();
     if let Ok(output) = command {
         if output.status.success() {
-            let text = String::from_utf8_lossy(&output.stdout).trim().to_string();
-            if !text.is_empty() { return text; }
+            let output_text = String::from_utf8_lossy(&output.stdout);
+            let version: String = output_text.chars()
+                .skip_while(|character| !character.is_ascii_digit())
+                .take_while(|character| character.is_ascii_digit() || *character == '.')
+                .collect();
+            if !version.is_empty() { return version; }
         }
     }
     String::new()
