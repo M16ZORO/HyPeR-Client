@@ -190,6 +190,9 @@ async fn download_minecraft_libraries(version_id: String) -> Result<Value, Strin
     let mut installed = 0usize;
     let mut already_valid = 0usize;
     let mut legacy_unverified = 0usize;
+    let mut already_present_unverified = 0usize;
+    let mut total_expected_size = 0u64;
+    let mut total_downloaded = 0u64;
     let mut seen = std::collections::HashMap::<String, (String, String)>::new();
 
     for artifact in artifacts {
@@ -206,8 +209,6 @@ async fn download_minecraft_libraries(version_id: String) -> Result<Value, Strin
             if !is_sha1(hash) {
                 return Err(format!("Library {} has invalid SHA-1 metadata.", artifact["name"].as_str().unwrap_or("unknown")));
             }
-        } else {
-            legacy_unverified += 1;
         }
         let expected_size = artifact["size"].as_u64();
         if artifact["size"].is_number() && expected_size.is_none() {
@@ -225,6 +226,16 @@ async fn download_minecraft_libraries(version_id: String) -> Result<Value, Strin
             continue;
         }
         seen.insert(relative.to_string(), (url.to_string(), expected_sha1.unwrap_or("").to_string()));
+        if expected_sha1.is_none() {
+            legacy_unverified += 1;
+        }
+        if let Some(size) = expected_size {
+            total_expected_size = total_expected_size.checked_add(size)
+                .ok_or("Minecraft library size total overflowed.")?;
+            if total_expected_size > 4 * 1024 * 1024 * 1024 {
+                return Err("Minecraft library set exceeds the 4 GB installation safety limit.".into());
+            }
+        }
 
         let mut destination = libraries_root.clone();
         let components: Vec<&str> = relative.split('/').collect();
@@ -239,12 +250,18 @@ async fn download_minecraft_libraries(version_id: String) -> Result<Value, Strin
                 let bytes = fs::read(&destination)
                     .map_err(|error| format!("Could not verify existing library {}: {error}", destination.display()))?;
                 let size_matches = expected_size.is_none_or(|size| size == bytes.len() as u64);
-                let hash_matches = expected_sha1.is_some_and(|hash| sha1_hex(&bytes).eq_ignore_ascii_case(hash));
-                if size_matches && hash_matches {
-                    already_valid += 1;
+                if let Some(hash) = expected_sha1 {
+                    if size_matches && sha1_hex(&bytes).eq_ignore_ascii_case(hash) {
+                        already_valid += 1;
+                        continue;
+                    }
+                    return Err(format!("Existing library {} failed integrity verification. It was preserved; no file was overwritten.", destination.display()));
+                }
+                if size_matches {
+                    already_present_unverified += 1;
                     continue;
                 }
-                return Err(format!("Existing library {} failed integrity verification or has no verifiable checksum. It was preserved; no file was overwritten.", destination.display()));
+                return Err(format!("Existing legacy library {} has a size mismatch. It was preserved; no file was overwritten.", destination.display()));
             }
             Ok(_) => return Err(format!("Library destination {} is not a regular file; it was preserved.", destination.display())),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
@@ -287,6 +304,11 @@ async fn download_minecraft_libraries(version_id: String) -> Result<Value, Strin
                 return Err(format!("Library {relative} failed its SHA-1 integrity check; it was not installed."));
             }
         }
+        total_downloaded = total_downloaded.checked_add(bytes.len() as u64)
+            .ok_or("Downloaded Minecraft library size total overflowed.")?;
+        if total_downloaded > 4 * 1024 * 1024 * 1024 {
+            return Err("Downloaded Minecraft libraries exceed the 4 GB installation safety limit.".into());
+        }
 
         let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
         let filename = destination.file_name().and_then(|name| name.to_str())
@@ -313,7 +335,8 @@ async fn download_minecraft_libraries(version_id: String) -> Result<Value, Strin
         "installed_count": installed,
         "already_valid_count": already_valid,
         "legacy_unverified_count": legacy_unverified,
-        "message": format!("Installed {installed} libraries; {already_valid} existing files already passed verification. {legacy_unverified} legacy artifacts did not publish SHA-1 metadata.")
+        "already_present_unverified_count": already_present_unverified,
+        "message": format!("Installed {installed} libraries; {already_valid} existing files passed SHA-1 verification; {already_present_unverified} existing legacy files were retained without checksum verification. {legacy_unverified} legacy artifacts did not publish SHA-1 metadata.")
     }))
 }
 
