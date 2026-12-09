@@ -473,7 +473,8 @@ fn simple_metadata_pattern_matches(pattern: &str, value: &str) -> Result<bool, S
 
 fn selected_native_classifier(library: &Value, platform: &MinecraftPlatform) -> Result<Option<String>, String> {
     let Some(template) = library["natives"][platform.os.as_str()].as_str() else { return Ok(None); };
-    let classifier = template.replace(&format!("\${{arch}}"), &platform.arch);
+    let placeholder = "$".to_string() + "{arch}";
+    let classifier = template.replace(&placeholder, &platform.arch);
     if classifier.is_empty() || classifier.contains('/') || classifier.contains('\\') {
         return Err("Minecraft metadata contains an invalid native classifier.".into());
     }
