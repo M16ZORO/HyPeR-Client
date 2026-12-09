@@ -165,6 +165,15 @@ fn profile_mod_settings_directory(profile_id: &str) -> Result<PathBuf, String> {
     Ok(directory)
 }
 
+fn disabled_marker_exists(marker: &std::path::Path) -> Result<bool, String> {
+    match fs::symlink_metadata(marker) {
+        Ok(metadata) if metadata.file_type().is_file() => Ok(true),
+        Ok(_) => Err("A profile mod-selection marker is not a regular file; no changes were made.".into()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(format!("Could not inspect saved mod selection: {error}")),
+    }
+}
+
 #[tauri::command]
 fn list_profile_mods(profile_id: String) -> Result<Value, String> {
     let game_dir = profile_game_directory(&profile_id)?;
@@ -187,11 +196,7 @@ fn list_profile_mods(profile_id: String) -> Result<Value, String> {
             continue;
         }
         let marker = settings_dir.join(format!("{filename}.disabled"));
-        let enabled = match fs::symlink_metadata(&marker) {
-            Ok(metadata) => !metadata.file_type().is_file(),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => true,
-            Err(error) => return Err(format!("Could not read saved mod selection: {error}")),
-        };
+        let enabled = !disabled_marker_exists(&marker)?;
         mods.push(serde_json::json!({ "filename": filename, "enabled": enabled }));
     }
 
@@ -220,16 +225,20 @@ fn set_profile_mod_enabled(profile_id: String, filename: String, enabled: bool) 
     // Profile selection is metadata only: never rename, move, or delete shared JARs.
     let settings_dir = profile_mod_settings_directory(&profile_id)?;
     let marker = settings_dir.join(format!("{filename}.disabled"));
+    let marker_exists = disabled_marker_exists(&marker)?;
     if enabled {
-        match fs::remove_file(&marker) {
-            Ok(()) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => return Err(format!("Could not enable this mod for the profile: {error}")),
+        if marker_exists {
+            fs::remove_file(&marker)
+                .map_err(|error| format!("Could not enable this mod for the profile: {error}"))?;
         }
-    } else {
+    } else if !marker_exists {
         match OpenOptions::new().write(true).create_new(true).open(&marker) {
             Ok(_file) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                if !disabled_marker_exists(&marker)? {
+                    return Err("The profile mod-selection marker changed unexpectedly; no changes were made.".into());
+                }
+            }
             Err(error) => return Err(format!("Could not save this profile's mod selection: {error}")),
         }
     }
@@ -670,6 +679,29 @@ fn http_client() -> Result<reqwest::Client, String> {
 #[cfg(test)]
 mod tests {
     use super::{is_trusted_modrinth_download_url, parse_java_major, required_java_major, safe_mod_filename, safe_profile_id, safe_version};
+
+    #[test]
+    fn profile_mod_selection_markers_must_be_regular_files() {
+        use super::disabled_marker_exists;
+        use std::fs;
+        use std::time::{SystemTime, UNIX_EPOCH};
+
+        let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let root = std::env::temp_dir().join(format!("hyper-marker-test-{}-{nonce}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+
+        let marker = root.join("example.jar.disabled");
+        assert!(!disabled_marker_exists(&marker).unwrap());
+
+        fs::write(&marker, []).unwrap();
+        assert!(disabled_marker_exists(&marker).unwrap());
+
+        fs::remove_file(&marker).unwrap();
+        fs::create_dir(&marker).unwrap();
+        assert!(disabled_marker_exists(&marker).is_err());
+
+        fs::remove_dir_all(&root).unwrap();
+    }
 
     #[test]
     fn validates_server_names_and_addresses() {
