@@ -14,6 +14,7 @@ pub fn run() {
             resolve_minecraft_libraries,
             download_minecraft_libraries,
             download_minecraft_assets,
+            extract_minecraft_natives,
             install_vanilla_client,
             search_modrinth_mods,
             install_modrinth_mod,
@@ -566,6 +567,181 @@ async fn download_minecraft_assets(version_id: String) -> Result<Value, String> 
         "total_size": total_size,
         "message": format!("Downloaded {downloaded} verified assets for Minecraft {version_id}; {already_valid} existing assets passed SHA-1 verification.")
     }))
+}
+
+
+fn validate_native_archive_entry(value: &str) -> Result<(), String> {
+    let normalized = value.replace('\\', "/");
+    let path = normalized.trim_end_matches('/');
+    if path.is_empty() || path.starts_with('/') || path.len() > 512
+        || path.split('/').any(|part| part.is_empty() || part == "." || part == ".."
+            || part.contains(':') || part.chars().any(char::is_control))
+    {
+        return Err("Native archive contains an unsafe entry path.".into());
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn extract_minecraft_natives(version_id: String) -> Result<String, String> {
+    if !safe_version(&version_id) {
+        return Err("Invalid Minecraft version identifier.".into());
+    }
+    if !cfg!(windows) {
+        return Err("Native archive extraction is currently implemented for Windows builds only.".into());
+    }
+
+    let resolved = resolve_minecraft_libraries(version_id.clone()).await?;
+    let artifacts = resolved["libraries"].as_array()
+        .ok_or("Resolved Minecraft library list is invalid.")?;
+    let native_artifacts: Vec<&Value> = artifacts.iter().filter(|artifact| artifact["native"] == true).collect();
+    if native_artifacts.is_empty() {
+        return Ok(format!("No native libraries are required for Minecraft {version_id} on this platform."));
+    }
+
+    let game_dir = PathBuf::from(get_game_directory()?);
+    ensure_real_directory(&game_dir)?;
+    let libraries_root = game_dir.join("libraries");
+    ensure_real_directory(&libraries_root)?;
+    let versions_root = game_dir.join("versions");
+    ensure_real_directory(&versions_root)?;
+    let version_dir = versions_root.join(&version_id);
+    ensure_real_directory(&version_dir)?;
+    for filename in [format!("{version_id}.jar"), format!("{version_id}.json")] {
+        let path = version_dir.join(filename);
+        let metadata = fs::symlink_metadata(&path)
+            .map_err(|_| format!("Minecraft {version_id} must have its verified client JAR and version JSON installed before native extraction."))?;
+        if !metadata.file_type().is_file() {
+            return Err("Minecraft version installation contains a non-regular file; it was preserved.".into());
+        }
+    }
+
+    let destination = version_dir.join(format!("{version_id}-natives"));
+    match fs::symlink_metadata(&destination) {
+        Ok(_) => return Err(format!("Native directory {} already exists; it was preserved.", destination.display())),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(format!("Could not inspect native destination: {error}")),
+    }
+    let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
+    let staging = version_dir.join(format!(".hyper-natives-{}-{nonce}", std::process::id()));
+    fs::create_dir(&staging)
+        .map_err(|error| format!("Could not create native extraction staging directory: {error}"))?;
+
+    const POWERSHELL_SCRIPT: &str = r#"
+param(
+    [Parameter(Mandatory=$true)][string]$Archive,
+    [Parameter(Mandatory=$true)][string]$Destination
+)
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.IO.Compression
+$root = [System.IO.Path]::GetFullPath($Destination).TrimEnd([System.IO.Path]::DirectorySeparatorChar) + [System.IO.Path]::DirectorySeparatorChar
+$zip = [System.IO.Compression.ZipFile]::OpenRead($Archive)
+try {
+    [long]$total = 0
+    foreach ($entry in $zip.Entries) {
+        $name = $entry.FullName.Replace('\', '/')
+        $trimmed = $name.TrimEnd('/')
+        if ([string]::IsNullOrWhiteSpace($trimmed) -or $name.StartsWith('/') -or $name.Contains(':') -or $trimmed.Split('/') -contains '.' -or $trimmed.Split('/') -contains '..' -or $trimmed.Split('/') -contains '') {
+            throw "Unsafe ZIP entry path: $name"
+        }
+        $unixMode = ($entry.ExternalAttributes -shr 16) -band 0xF000
+        if ($unixMode -eq 0xA000) { throw "Symbolic links are not allowed in native archives." }
+        $total += $entry.Length
+        if ($entry.Length -gt 104857600 -or $total -gt 536870912) { throw "Native archive exceeds extraction size limits." }
+        $target = [System.IO.Path]::GetFullPath([System.IO.Path]::Combine($root, $trimmed.Replace('/', [System.IO.Path]::DirectorySeparatorChar)))
+        if (-not $target.StartsWith($root, [System.StringComparison]::OrdinalIgnoreCase)) { throw "ZIP entry escaped the native destination." }
+        if ($entry.Name -eq '') {
+            [System.IO.Directory]::CreateDirectory($target) | Out-Null
+            continue
+        }
+        $parent = [System.IO.Path]::GetDirectoryName($target)
+        [System.IO.Directory]::CreateDirectory($parent) | Out-Null
+        $input = $entry.Open()
+        try {
+            $output = [System.IO.File]::Open($target, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
+            try { $input.CopyTo($output) } finally { $output.Dispose() }
+        } finally { $input.Dispose() }
+    }
+} finally {
+    $zip.Dispose()
+}
+"#;
+
+    let script_path = env::temp_dir().join(format!("hyper-native-extract-{}-{nonce}.ps1", std::process::id()));
+    if let Err(error) = write_new_file(&script_path, POWERSHELL_SCRIPT.as_bytes()) {
+        let _ = fs::remove_dir_all(&staging);
+        return Err(error);
+    }
+
+    for artifact in native_artifacts {
+        let relative = match artifact["path"].as_str() {
+            Some(path) => path,
+            None => {
+                let _ = fs::remove_file(&script_path);
+                let _ = fs::remove_dir_all(&staging);
+                return Err("A native library has no destination path.".into());
+            }
+        };
+        if let Err(error) = validate_library_path(relative) {
+            let _ = fs::remove_file(&script_path);
+            let _ = fs::remove_dir_all(&staging);
+            return Err(error);
+        }
+        let mut archive = libraries_root.clone();
+        for part in relative.split('/') {
+            archive.push(part);
+        }
+        let metadata = match fs::symlink_metadata(&archive) {
+            Ok(metadata) if metadata.file_type().is_file() => metadata,
+            Ok(_) => {
+                let _ = fs::remove_file(&script_path);
+                let _ = fs::remove_dir_all(&staging);
+                return Err(format!("Native archive {} is not a regular file.", archive.display()));
+            }
+            Err(error) => {
+                let _ = fs::remove_file(&script_path);
+                let _ = fs::remove_dir_all(&staging);
+                return Err(format!("Native archive {} is missing: {error}", archive.display()));
+            }
+        };
+        if metadata.len() > 256 * 1024 * 1024 {
+            let _ = fs::remove_file(&script_path);
+            let _ = fs::remove_dir_all(&staging);
+            return Err("A native archive exceeds the 256 MB safety limit.".into());
+        }
+
+        let output = Command::new("powershell.exe")
+            .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"])
+            .arg(&script_path)
+            .arg("-Archive").arg(&archive)
+            .arg("-Destination").arg(&staging)
+            .output();
+        let output = match output {
+            Ok(output) => output,
+            Err(error) => {
+                let _ = fs::remove_file(&script_path);
+                let _ = fs::remove_dir_all(&staging);
+                return Err(format!("Could not start the Windows native extractor: {error}"));
+            }
+        };
+        if !output.status.success() {
+            let _ = fs::remove_file(&script_path);
+            let _ = fs::remove_dir_all(&staging);
+            let detail = String::from_utf8_lossy(&output.stderr);
+            let detail: String = detail.trim().chars().take(500).collect();
+            return Err(if detail.is_empty() {
+                "Native archive extraction failed; the staging directory was removed.".into()
+            } else {
+                format!("Native archive extraction failed: {detail}")
+            });
+        }
+    }
+    let _ = fs::remove_file(&script_path);
+    if let Err(error) = fs::rename(&staging, &destination) {
+        let _ = fs::remove_dir_all(&staging);
+        return Err(format!("Could not finalize native libraries; existing game files were preserved: {error}"));
+    }
+    Ok(format!("Extracted {} verified native archives to {}", native_artifacts.len(), destination.display()))
 }
 
 #[tauri::command]
