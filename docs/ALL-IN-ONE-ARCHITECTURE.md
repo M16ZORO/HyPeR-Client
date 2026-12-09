@@ -117,7 +117,7 @@ The launcher now includes local persistent server add/list/remove commands with 
 2. Expand the modern Fabric implementation and its automated tests.
 3. Add the dedicated 1.8.9 adapter and compatibility checks.
 4. Add intermediate version/loader adapters in maintainable batches.
-5. Complete the vanilla provisioning engine in layers: client JAR download and SHA-1 verification; download and verify the platform-resolved library artifacts and native archives; asset-index and asset-object downloads; safe native extraction; then Java runtime provisioning.
+5. Validate and finish the Windows vanilla provisioning pipeline. The backend now implements verified client JAR and version metadata installation, platform-resolved library downloads, asset-index and asset-object downloads, logging configuration, guarded native extraction, official Mojang Java runtime provisioning, and a one-click preparation command. CI and a real Windows end-to-end run must still confirm the complete path.
 6. Complete official Microsoft authentication and secure token storage, then inject authenticated values into the launch plan and supervise game processes. The unauthenticated launch-plan builder now handles version arguments and classpath construction, but deliberately cannot start the game.
 7. Connect profile-aware mod activation, dependency resolution, and modpack import/export.
 8. Add direct server joining, updater, localization, and final release packaging.
