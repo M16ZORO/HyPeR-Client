@@ -175,6 +175,7 @@ async fn resolve_minecraft_libraries(version_id: String) -> Result<Value, String
                 || previous["sha1"] != artifact["sha1"]
                 || previous["size"] != artifact["size"]
                 || previous["native"] != artifact["native"]
+                || previous["extract_excludes"] != artifact["extract_excludes"]
             {
                 return Err(format!("Minecraft metadata contains conflicting library artifacts for {path}."));
             }
@@ -712,7 +713,7 @@ async fn extract_minecraft_natives(version_id: String) -> Result<String, String>
     let native_artifacts: Vec<&Value> = artifacts.iter().filter(|artifact| artifact["native"] == true).collect();
     let native_count = native_artifacts.len();
     let mut fingerprint_parts: Vec<String> = native_artifacts.iter().map(|artifact| {
-        format!("{}:{}", artifact["path"].as_str().unwrap_or(""), artifact["sha1"].as_str().unwrap_or(""))
+        format!("{}:{}:{}", artifact["path"].as_str().unwrap_or(""), artifact["sha1"].as_str().unwrap_or(""), artifact["extract_excludes"])
     }).collect();
     fingerprint_parts.sort();
     let archive_fingerprint = sha1_hex(fingerprint_parts.join("\n").as_bytes());
@@ -1576,7 +1577,7 @@ async fn build_launch_plan(version_id: String, profile_id: Option<String>, memor
     let natives_directory = version_dir.join(format!("{version_id}-natives"));
     if !native_artifacts.is_empty() {
         let mut fingerprint_parts: Vec<String> = native_artifacts.iter().map(|artifact| {
-            format!("{}:{}", artifact["path"].as_str().unwrap_or(""), artifact["sha1"].as_str().unwrap_or(""))
+            format!("{}:{}:{}", artifact["path"].as_str().unwrap_or(""), artifact["sha1"].as_str().unwrap_or(""), artifact["extract_excludes"])
         }).collect();
         fingerprint_parts.sort();
         let fingerprint = sha1_hex(fingerprint_parts.join("\n").as_bytes());
