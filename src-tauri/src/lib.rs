@@ -1393,7 +1393,7 @@ fn split_legacy_minecraft_arguments(value: &str) -> Result<Vec<String>, String> 
             if character == active_quote {
                 quote = None;
             } else if character == '\\' && active_quote == '"' {
-                match characters.peek() {
+                match characters.peek().copied() {
                     Some('"') | Some('\\') => current.push(characters.next().unwrap_or_default()),
                     _ => current.push(character),
                 }
