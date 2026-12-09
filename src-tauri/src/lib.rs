@@ -10,6 +10,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             app_status,
             fetch_minecraft_manifest,
+            fetch_minecraft_version_details,
             search_modrinth_mods,
             install_modrinth_mod,
             detect_java,
@@ -40,6 +41,64 @@ async fn fetch_minecraft_manifest() -> Result<Value, String> {
         return Err(format!("Mojang returned HTTP {}", response.status()));
     }
     read_json_limited(response, 16 * 1024 * 1024, "Mojang version manifest").await
+}
+
+#[tauri::command]
+async fn fetch_minecraft_version_details(version_id: String) -> Result<Value, String> {
+    if !safe_version(&version_id) {
+        return Err("Invalid Minecraft version identifier.".into());
+    }
+
+    let client = http_client()?;
+    let manifest_response = client
+        .get("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json")
+        .send()
+        .await
+        .map_err(|error| format!("Could not reach Mojang: {error}"))?
+        .error_for_status()
+        .map_err(|error| format!("Mojang version manifest request failed: {error}"))?;
+    let manifest = read_json_limited(manifest_response, 16 * 1024 * 1024, "Mojang version manifest").await?;
+    let versions = manifest["versions"].as_array()
+        .ok_or("Mojang version manifest does not contain a version list.")?;
+    let entry = versions.iter().find(|entry| entry["id"].as_str() == Some(version_id.as_str()))
+        .ok_or_else(|| format!("Minecraft version {version_id} is not present in the official Mojang manifest."))?;
+
+    let metadata_url = entry["url"].as_str()
+        .ok_or("Mojang version entry does not contain a metadata URL.")?;
+    if !is_trusted_mojang_metadata_url(metadata_url) {
+        return Err("Mojang returned an unexpected or unsafe version metadata URL.".into());
+    }
+
+    let metadata_response = client.get(metadata_url).send().await
+        .map_err(|error| format!("Could not download Minecraft version metadata: {error}"))?
+        .error_for_status()
+        .map_err(|error| format!("Minecraft version metadata request failed: {error}"))?;
+    let metadata = read_json_limited(metadata_response, 8 * 1024 * 1024, "Minecraft version metadata").await?;
+
+    if metadata["id"].as_str() != Some(version_id.as_str()) {
+        return Err("Minecraft metadata identifier does not match the requested version.".into());
+    }
+    let client_download = &metadata["downloads"]["client"];
+    let client_url = client_download["url"].as_str()
+        .ok_or("Minecraft version metadata has no client download URL.")?;
+    let client_sha1 = client_download["sha1"].as_str()
+        .ok_or("Minecraft version metadata has no client SHA-1 checksum.")?;
+    let client_size = client_download["size"].as_u64()
+        .ok_or("Minecraft version metadata has no valid client download size.")?;
+    if !is_trusted_mojang_game_download_url(client_url) || !is_sha1(client_sha1) || client_size == 0 {
+        return Err("Minecraft client download metadata failed URL, checksum, or size validation.".into());
+    }
+    if metadata["libraries"].as_array().is_none() {
+        return Err("Minecraft version metadata does not contain a valid library list.".into());
+    }
+    if metadata["assetIndex"]["id"].as_str().is_none()
+        || metadata["assetIndex"]["url"].as_str().is_none()
+        || !metadata["assetIndex"]["url"].as_str().is_some_and(is_trusted_mojang_metadata_url)
+    {
+        return Err("Minecraft asset-index metadata is missing or unsafe.".into());
+    }
+
+    Ok(metadata)
 }
 
 #[tauri::command]
@@ -651,6 +710,30 @@ fn is_trusted_modrinth_download_url(value: &str) -> bool {
     })
 }
 
+fn is_sha1(value: &str) -> bool {
+    value.len() == 40 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+fn is_trusted_mojang_metadata_url(value: &str) -> bool {
+    reqwest::Url::parse(value).is_ok_and(|url| {
+        url.scheme() == "https"
+            && url.host_str() == Some("piston-meta.mojang.com")
+            && url.port_or_known_default() == Some(443)
+            && url.username().is_empty()
+            && url.password().is_none()
+    })
+}
+
+fn is_trusted_mojang_game_download_url(value: &str) -> bool {
+    reqwest::Url::parse(value).is_ok_and(|url| {
+        url.scheme() == "https"
+            && matches!(url.host_str(), Some("launcher.mojang.com") | Some("piston-data.mojang.com"))
+            && url.port_or_known_default() == Some(443)
+            && url.username().is_empty()
+            && url.password().is_none()
+    })
+}
+
 fn http_client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .user_agent("HyPeR-Client/0.2.0 (Minecraft launcher)")
@@ -701,7 +784,7 @@ async fn read_json_limited(
 
 #[cfg(test)]
 mod tests {
-    use super::{is_trusted_modrinth_download_url, parse_java_major, required_java_major, safe_mod_filename, safe_profile_id, safe_version};
+    use super::{is_sha1, is_trusted_mojang_game_download_url, is_trusted_mojang_metadata_url, is_trusted_modrinth_download_url, parse_java_major, required_java_major, safe_mod_filename, safe_profile_id, safe_version};
 
     #[test]
     fn profile_mod_selection_markers_must_be_regular_files() {
@@ -744,6 +827,26 @@ mod tests {
         for address in ["", "https://example.com", "example.com/path", "example.com:0", "example.com:65536", "-bad.example", "bad..example", "example.com:abc", "user@example.com"] {
             assert!(!safe_server_address(address), "expected {address:?} to be rejected");
         }
+    }
+
+    #[test]
+    fn validates_official_mojang_metadata_and_download_origins() {
+        assert!(is_trusted_mojang_metadata_url("https://piston-meta.mojang.com/v1/packages/example.json"));
+        assert!(!is_trusted_mojang_metadata_url("http://piston-meta.mojang.com/example.json"));
+        assert!(!is_trusted_mojang_metadata_url("https://piston-meta.mojang.com.evil.example/example.json"));
+        assert!(!is_trusted_mojang_metadata_url("https://evil.example/piston-meta.mojang.com/example.json"));
+        assert!(is_trusted_mojang_game_download_url("https://launcher.mojang.com/v1/objects/example/client.jar"));
+        assert!(is_trusted_mojang_game_download_url("https://piston-data.mojang.com/v1/objects/example/client.jar"));
+        assert!(!is_trusted_mojang_game_download_url("https://piston-meta.mojang.com/client.jar"));
+        assert!(!is_trusted_mojang_game_download_url("https://launcher.mojang.com.evil.example/client.jar"));
+    }
+
+    #[test]
+    fn validates_minecraft_client_sha1_checksums() {
+        assert!(is_sha1("0123456789abcdef0123456789ABCDEF01234567"));
+        assert!(!is_sha1("0123456789abcdef"));
+        assert!(!is_sha1("0123456789abcdef0123456789abcdef0123456g"));
+        assert!(!is_sha1(""));
     }
 
     #[test]
