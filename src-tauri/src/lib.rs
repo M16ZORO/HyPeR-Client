@@ -1,5 +1,7 @@
 // HyPeR Client project code/configuration developed with assistance from ChatGPT (OpenAI). Third-party tools retain their own authorship and licenses.
 use serde_json::Value;
+use serde::{Deserialize, Serialize};
+use std::net::{Ipv4Addr, Ipv6Addr};
 use std::{env, fs, fs::OpenOptions, io::Write, path::PathBuf, process::Command, time::{Duration, SystemTime, UNIX_EPOCH}};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -15,6 +17,9 @@ pub fn run() {
             get_profile_game_directory,
             list_profile_mods,
             set_profile_mod_enabled,
+            list_servers,
+            save_server,
+            delete_server,
             install_fabric
         ])
         .run(tauri::generate_context!())
@@ -230,6 +235,170 @@ fn set_profile_mod_enabled(profile_id: String, filename: String, enabled: bool) 
     }
 
     Ok(format!("{} {filename} in this profile's saved mod selection. The shared JAR was not changed.", if enabled { "Enabled" } else { "Disabled" }))
+}
+
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct SavedServer {
+    id: String,
+    name: String,
+    address: String,
+}
+
+fn server_store_path() -> Result<PathBuf, String> {
+    let base = env::var_os("APPDATA").map(PathBuf::from)
+        .or_else(|| env::var_os("USERPROFILE").map(|p| PathBuf::from(p).join("AppData/Roaming")))
+        .ok_or("Could not locate the Windows application data directory")?;
+    Ok(base.join("HyPeR Client").join("servers.json"))
+}
+
+fn safe_server_name(value: &str) -> bool {
+    let trimmed = value.trim();
+    !trimmed.is_empty()
+        && trimmed.len() <= 48
+        && !trimmed.chars().any(|c| c.is_control())
+}
+
+fn valid_server_host(host: &str) -> bool {
+    if host.parse::<Ipv4Addr>().is_ok() || host.parse::<Ipv6Addr>().is_ok() {
+        return true;
+    }
+    if host.is_empty() || host.len() > 253 || host.starts_with('.') || host.ends_with('.') {
+        return false;
+    }
+    host.split('.').all(|label| {
+        !label.is_empty()
+            && label.len() <= 63
+            && label.as_bytes().first().is_some_and(|c| c.is_ascii_alphanumeric())
+            && label.as_bytes().last().is_some_and(|c| c.is_ascii_alphanumeric())
+            && label.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
+    })
+}
+
+fn safe_server_address(value: &str) -> bool {
+    if value.is_empty() || value.len() > 255
+        || value.chars().any(|c| c.is_control() || c.is_whitespace())
+        || value.contains("://")
+        || value.chars().any(|c| matches!(c, '/' | '\\\\' | '@' | '?' | '#'))
+    {
+        return false;
+    }
+
+    if let Some(rest) = value.strip_prefix('[') {
+        let Some((host, suffix)) = rest.split_once(']') else { return false; };
+        if host.parse::<Ipv6Addr>().is_err() { return false; }
+        return suffix.is_empty() || suffix.strip_prefix(':')
+            .is_some_and(|port| valid_server_port(port));
+    }
+
+    if let Some((host, port)) = value.split_once(':') {
+        if !host.contains(':') {
+            return valid_server_host(host) && valid_server_port(port);
+        }
+    }
+    valid_server_host(value)
+}
+
+fn valid_server_port(value: &str) -> bool {
+    value.parse::<u16>().is_ok_and(|port| port > 0)
+}
+
+fn read_saved_servers() -> Result<Vec<SavedServer>, String> {
+    let path = server_store_path()?;
+    if !path.exists() { return Ok(Vec::new()); }
+    let metadata = fs::metadata(&path).map_err(|e| format!("Could not inspect saved servers: {e}"))?;
+    if metadata.len() > 1024 * 1024 {
+        return Err("Saved server list exceeds the 1 MB safety limit.".into());
+    }
+    let bytes = fs::read(&path).map_err(|e| format!("Could not read saved servers: {e}"))?;
+    let servers: Vec<SavedServer> = serde_json::from_slice(&bytes)
+        .map_err(|e| format!("Saved server list is invalid; the original file was preserved: {e}"))?;
+    let mut ids = std::collections::HashSet::new();
+    for server in &servers {
+        if !safe_profile_id(&server.id)
+            || !safe_server_name(&server.name)
+            || !safe_server_address(&server.address)
+            || !ids.insert(server.id.clone())
+        {
+            return Err("Saved server list contains invalid or duplicate entries; the original file was preserved.".into());
+        }
+    }
+    Ok(servers)
+}
+
+fn write_saved_servers(servers: &[SavedServer]) -> Result<(), String> {
+    let path = server_store_path()?;
+    let parent = path.parent().ok_or("Could not resolve saved server directory")?;
+    fs::create_dir_all(parent).map_err(|e| format!("Could not create saved server directory: {e}"))?;
+    let bytes = serde_json::to_vec_pretty(servers)
+        .map_err(|e| format!("Could not encode saved servers: {e}"))?;
+    if bytes.len() > 1024 * 1024 {
+        return Err("Saved server list exceeds the 1 MB safety limit.".into());
+    }
+    let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
+    let temporary = parent.join(format!("servers.{}.{nonce}.tmp", std::process::id()));
+    let mut file = OpenOptions::new().write(true).create_new(true).open(&temporary)
+        .map_err(|e| format!("Could not create a temporary server-list file: {e}"))?;
+    if let Err(error) = file.write_all(&bytes).and_then(|_| file.sync_all()) {
+        drop(file);
+        let _ = fs::remove_file(&temporary);
+        return Err(format!("Could not write saved servers: {error}"));
+    }
+    drop(file);
+    if let Err(error) = fs::rename(&temporary, &path) {
+        let _ = fs::remove_file(&temporary);
+        return Err(format!("Could not safely replace the saved server list: {error}"));
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn list_servers() -> Result<Value, String> {
+    let servers = read_saved_servers()?;
+    serde_json::to_value(servers).map_err(|e| format!("Could not encode server list: {e}"))
+}
+
+#[tauri::command]
+fn save_server(name: String, address: String) -> Result<Value, String> {
+    let name = name.trim().to_string();
+    let address = address.trim().to_string();
+    if !safe_server_name(&name) {
+        return Err("Server name must contain 1–48 visible characters.".into());
+    }
+    if !safe_server_address(&address) {
+        return Err("Enter a valid server address, such as play.example.com or play.example.com:25565.".into());
+    }
+    let mut servers = read_saved_servers()?;
+    if servers.iter().any(|server| server.address.eq_ignore_ascii_case(&address)) {
+        return Err("That server address is already saved.".into());
+    }
+    if servers.len() >= 100 {
+        return Err("A maximum of 100 servers can be saved.".into());
+    }
+    let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
+    let server = SavedServer {
+        id: format!("srv-{}-{nonce}", std::process::id()),
+        name,
+        address,
+    };
+    servers.push(server.clone());
+    write_saved_servers(&servers)?;
+    serde_json::to_value(server).map_err(|e| format!("Could not encode saved server: {e}"))
+}
+
+#[tauri::command]
+fn delete_server(server_id: String) -> Result<String, String> {
+    if !safe_profile_id(&server_id) {
+        return Err("Invalid server identifier.".into());
+    }
+    let mut servers = read_saved_servers()?;
+    let previous = servers.len();
+    servers.retain(|server| server.id != server_id);
+    if servers.len() == previous {
+        return Err("The selected saved server was not found.".into());
+    }
+    write_saved_servers(&servers)?;
+    Ok("Saved server removed.".into())
 }
 
 #[tauri::command]
@@ -492,6 +661,23 @@ fn http_client() -> Result<reqwest::Client, String> {
 #[cfg(test)]
 mod tests {
     use super::{is_trusted_modrinth_download_url, parse_java_major, required_java_major, safe_mod_filename, safe_profile_id, safe_version};
+
+    #[test]
+    fn validates_server_names_and_addresses() {
+        use super::{safe_server_address, safe_server_name};
+        for name in ["Hypixel", "My Survival Server", "PvP #1"] {
+            assert!(safe_server_name(name), "expected {name:?} to be accepted");
+        }
+        for name in ["", "   ", &"x".repeat(49), "bad\\nname"] {
+            assert!(!safe_server_name(name), "expected {name:?} to be rejected");
+        }
+        for address in ["play.example.com", "play.example.com:25565", "127.0.0.1:25565", "[2001:db8::1]:25565", "::1"] {
+            assert!(safe_server_address(address), "expected {address:?} to be accepted");
+        }
+        for address in ["", "https://example.com", "example.com/path", "example.com:0", "example.com:65536", "-bad.example", "bad..example", "example.com:abc", "user@example.com"] {
+            assert!(!safe_server_address(address), "expected {address:?} to be rejected");
+        }
+    }
 
     #[test]
     fn accepts_only_the_exact_modrinth_https_download_origin() {
