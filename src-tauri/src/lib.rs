@@ -947,6 +947,9 @@ async fn ensure_java_runtime(version_id: String) -> Result<Value, String> {
                     .ok_or_else(|| format!("Java runtime link {relative} has no target."))?;
                 validate_library_path(target)
                     .map_err(|_| format!("Java runtime link {relative} has an unsafe target."))?;
+                if relative.eq_ignore_ascii_case("bin/java.exe") {
+                    manifest_has_java = true;
+                }
             }
             _ => return Err(format!("Mojang Java runtime contains an unsupported entry type at {relative}.")),
         }
@@ -1073,9 +1076,6 @@ async fn ensure_java_runtime(version_id: String) -> Result<Value, String> {
             }
             Some("link") => {
                 let target = entry["target"].as_str().unwrap_or("");
-                if relative.eq_ignore_ascii_case("bin/java.exe") {
-                    manifest_has_java = true;
-                }
                 runtime_links.push((relative.to_string(), target.to_string()));
             }
             _ => {
