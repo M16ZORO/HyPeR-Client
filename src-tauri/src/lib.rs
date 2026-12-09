@@ -583,6 +583,88 @@ fn validate_native_archive_entry(value: &str) -> Result<(), String> {
     Ok(())
 }
 
+
+fn collect_native_files(
+    root: &std::path::Path,
+    current: &std::path::Path,
+    files: &mut Vec<Value>,
+    total_size: &mut u64,
+) -> Result<(), String> {
+    let entries = fs::read_dir(current)
+        .map_err(|error| format!("Could not inspect extracted native directory: {error}"))?;
+    for entry in entries {
+        let entry = entry.map_err(|error| format!("Could not read extracted native entry: {error}"))?;
+        let path = entry.path();
+        let metadata = fs::symlink_metadata(&path)
+            .map_err(|error| format!("Could not inspect extracted native entry: {error}"))?;
+        if metadata.file_type().is_symlink() {
+            return Err("Extracted native directory contains a symbolic link; it was not activated.".into());
+        }
+        if metadata.file_type().is_dir() {
+            collect_native_files(root, &path, files, total_size)?;
+            continue;
+        }
+        if !metadata.file_type().is_file() {
+            return Err("Extracted native directory contains an unsupported filesystem entry.".into());
+        }
+        let relative = path.strip_prefix(root)
+            .map_err(|_| "Extracted native file escaped its staging directory.")?
+            .to_string_lossy()
+            .replace('\\', "/");
+        if relative == ".hyper-native-manifest.json" {
+            continue;
+        }
+        validate_native_archive_entry(&relative)?;
+        if files.len() >= 10_000 {
+            return Err("Native extraction produced too many files.".into());
+        }
+        *total_size = total_size.checked_add(metadata.len())
+            .ok_or("Native extraction size total overflowed.")?;
+        if *total_size > 512 * 1024 * 1024 {
+            return Err("Native extraction exceeds the 512 MB total safety limit.".into());
+        }
+        let bytes = fs::read(&path)
+            .map_err(|error| format!("Could not verify extracted native file {relative}: {error}"))?;
+        files.push(serde_json::json!({
+            "path": relative,
+            "size": bytes.len(),
+            "sha1": sha1_hex(&bytes)
+        }));
+    }
+    Ok(())
+}
+
+fn native_directory_matches(root: &std::path::Path, archive_fingerprint: &str) -> Result<bool, String> {
+    let marker = root.join(".hyper-native-manifest.json");
+    let metadata = match fs::symlink_metadata(&marker) {
+        Ok(metadata) if metadata.file_type().is_file() => metadata,
+        Ok(_) => return Ok(false),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(format!("Could not inspect native extraction manifest: {error}")),
+    };
+    if metadata.len() > 2 * 1024 * 1024 {
+        return Ok(false);
+    }
+    let bytes = fs::read(&marker)
+        .map_err(|error| format!("Could not read native extraction manifest: {error}"))?;
+    let manifest: Value = match serde_json::from_slice(&bytes) {
+        Ok(value) => value,
+        Err(_) => return Ok(false),
+    };
+    if manifest["archive_fingerprint"].as_str() != Some(archive_fingerprint) {
+        return Ok(false);
+    }
+    let expected = manifest["files"].as_array()
+        .ok_or("Native extraction manifest has no file list.")?;
+    let mut actual = Vec::new();
+    let mut total_size = 0u64;
+    collect_native_files(root, root, &mut actual, &mut total_size)?;
+    actual.sort_by(|left, right| left["path"].as_str().unwrap_or("").cmp(right["path"].as_str().unwrap_or("")));
+    let mut expected_sorted = expected.clone();
+    expected_sorted.sort_by(|left, right| left["path"].as_str().unwrap_or("").cmp(right["path"].as_str().unwrap_or("")));
+    Ok(actual == expected_sorted)
+}
+
 #[tauri::command]
 async fn extract_minecraft_natives(version_id: String) -> Result<String, String> {
     if !safe_version(&version_id) {
@@ -597,6 +679,11 @@ async fn extract_minecraft_natives(version_id: String) -> Result<String, String>
         .ok_or("Resolved Minecraft library list is invalid.")?;
     let native_artifacts: Vec<&Value> = artifacts.iter().filter(|artifact| artifact["native"] == true).collect();
     let native_count = native_artifacts.len();
+    let mut fingerprint_parts: Vec<String> = native_artifacts.iter().map(|artifact| {
+        format!("{}:{}", artifact["path"].as_str().unwrap_or(""), artifact["sha1"].as_str().unwrap_or(""))
+    }).collect();
+    fingerprint_parts.sort();
+    let archive_fingerprint = sha1_hex(fingerprint_parts.join("\n").as_bytes());
     if native_artifacts.is_empty() {
         return Ok(format!("No native libraries are required for Minecraft {version_id} on this platform."));
     }
@@ -620,7 +707,13 @@ async fn extract_minecraft_natives(version_id: String) -> Result<String, String>
 
     let destination = version_dir.join(format!("{version_id}-natives"));
     match fs::symlink_metadata(&destination) {
-        Ok(_) => return Err(format!("Native directory {} already exists; it was preserved.", destination.display())),
+        Ok(metadata) if metadata.file_type().is_dir() => {
+            if native_directory_matches(&destination, &archive_fingerprint)? {
+                return Ok(format!("Verified native libraries for Minecraft {version_id} are already extracted."));
+            }
+            return Err(format!("Native directory {} already exists but does not match the verified extraction manifest; it was preserved.", destination.display()));
+        }
+        Ok(_) => return Err("Native destination is not a real directory; it was preserved.".into()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(error) => return Err(format!("Could not inspect native destination: {error}")),
     }
@@ -758,6 +851,27 @@ try {
         }
     }
     let _ = fs::remove_file(&script_path);
+    let mut native_files = Vec::new();
+    let mut native_total_size = 0u64;
+    if let Err(error) = collect_native_files(&staging, &staging, &mut native_files, &mut native_total_size) {
+        let _ = fs::remove_dir_all(&staging);
+        return Err(error);
+    }
+    native_files.sort_by(|left: &Value, right: &Value| left["path"].as_str().unwrap_or("").cmp(right["path"].as_str().unwrap_or("")));
+    let native_manifest = serde_json::json!({
+        "archive_fingerprint": archive_fingerprint,
+        "files": native_files
+    });
+    let native_manifest_bytes = serde_json::to_vec_pretty(&native_manifest)
+        .map_err(|error| format!("Could not encode native extraction manifest: {error}"))?;
+    if native_manifest_bytes.len() > 2 * 1024 * 1024 {
+        let _ = fs::remove_dir_all(&staging);
+        return Err("Native extraction manifest exceeds the 2 MB safety limit.".into());
+    }
+    if let Err(error) = write_new_file(&staging.join(".hyper-native-manifest.json"), &native_manifest_bytes) {
+        let _ = fs::remove_dir_all(&staging);
+        return Err(error);
+    }
     if let Err(error) = fs::rename(&staging, &destination) {
         let _ = fs::remove_dir_all(&staging);
         return Err(format!("Could not finalize native libraries; existing game files were preserved: {error}"));
