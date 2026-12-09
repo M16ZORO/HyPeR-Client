@@ -18,6 +18,7 @@ pub fn run() {
             ensure_java_runtime,
             prepare_minecraft_version,
             download_minecraft_logging_config,
+            build_launch_plan,
             install_vanilla_client,
             search_modrinth_mods,
             install_modrinth_mod,
@@ -1355,6 +1356,302 @@ async fn prepare_minecraft_version(version_id: String) -> Result<Value, String> 
         "ready_to_authenticate": true,
         "ready_to_launch": false,
         "message": "Minecraft game files and a compatible Java runtime are prepared. Official Microsoft sign-in and the authenticated launch process are still required before Play can be enabled."
+    }))
+}
+
+
+fn replace_launch_placeholders(value: &str, replacements: &std::collections::HashMap<String, String>) -> String {
+    let mut result = value.to_string();
+    for (key, replacement) in replacements {
+        let placeholder = "$".to_string() + "{" + key + "}";
+        result = result.replace(&placeholder, replacement);
+    }
+    result
+}
+
+fn split_legacy_minecraft_arguments(value: &str) -> Result<Vec<String>, String> {
+    let mut arguments = Vec::new();
+    let mut current = String::new();
+    let mut quote: Option<char> = None;
+    let mut characters = value.chars().peekable();
+    while let Some(character) = characters.next() {
+        if let Some(active_quote) = quote {
+            if character == active_quote {
+                quote = None;
+            } else if character == '\\' && active_quote == '"' {
+                match characters.peek() {
+                    Some('"') | Some('\\') => current.push(characters.next().unwrap_or_default()),
+                    _ => current.push(character),
+                }
+            } else {
+                current.push(character);
+            }
+            continue;
+        }
+        match character {
+            '"' | '\'' => quote = Some(character),
+            value if value.is_whitespace() => {
+                if !current.is_empty() {
+                    arguments.push(std::mem::take(&mut current));
+                }
+            }
+            _ => current.push(character),
+        }
+    }
+    if quote.is_some() {
+        return Err("Minecraft legacy argument string contains an unterminated quote.".into());
+    }
+    if !current.is_empty() {
+        arguments.push(current);
+    }
+    Ok(arguments)
+}
+
+fn resolve_argument_entries(
+    entries: &Value,
+    platform: &MinecraftPlatform,
+    replacements: &std::collections::HashMap<String, String>,
+) -> Result<Vec<String>, String> {
+    let array = entries.as_array().ok_or("Minecraft argument metadata is not an array.")?;
+    let mut result = Vec::new();
+    for entry in array {
+        if let Some(value) = entry.as_str() {
+            result.push(replace_launch_placeholders(value, replacements));
+            continue;
+        }
+        if !entry.is_object() {
+            return Err("Minecraft argument metadata contains an unsupported entry.".into());
+        }
+        let mut allowed = true;
+        if let Some(rules) = entry["rules"].as_array() {
+            if rules.is_empty() {
+                allowed = false;
+            } else {
+                allowed = false;
+                for rule in rules {
+                    if minecraft_rule_matches(rule, platform)? {
+                        allowed = match rule["action"].as_str() {
+                            Some("allow") => true,
+                            Some("disallow") => false,
+                            _ => return Err("Minecraft argument metadata contains an invalid rule action.".into()),
+                        };
+                    }
+                }
+            }
+        }
+        if !allowed {
+            continue;
+        }
+        let value = &entry["value"];
+        if let Some(value) = value.as_str() {
+            result.push(replace_launch_placeholders(value, replacements));
+        } else if let Some(values) = value.as_array() {
+            for value in values {
+                let value = value.as_str().ok_or("Minecraft argument value array contains a non-string entry.")?;
+                result.push(replace_launch_placeholders(value, replacements));
+            }
+        } else {
+            return Err("Minecraft argument metadata has no valid value.".into());
+        }
+    }
+    Ok(result)
+}
+
+#[tauri::command]
+async fn build_launch_plan(version_id: String, profile_id: Option<String>, memory_mb: Option<u32>) -> Result<Value, String> {
+    if !safe_version(&version_id) {
+        return Err("Invalid Minecraft version identifier.".into());
+    }
+    let memory = memory_mb.unwrap_or(4096);
+    if !(1024..=16384).contains(&memory) || memory % 256 != 0 {
+        return Err("Memory allocation must be between 1024 and 16384 MB in 256 MB increments.".into());
+    }
+    let game_dir = match profile_id.as_deref() {
+        Some(id) => profile_game_directory(id)?,
+        None => PathBuf::from(get_game_directory()?),
+    };
+    ensure_real_directory(&game_dir)?;
+    let version_dir = game_dir.join("versions").join(&version_id);
+    ensure_real_directory(&version_dir)?;
+    let metadata = fetch_minecraft_version_details(version_id.clone()).await?;
+    let client_download = &metadata["downloads"]["client"];
+    let client_hash = client_download["sha1"].as_str().ok_or("Minecraft client metadata has no SHA-1 checksum.")?;
+    let client_size = client_download["size"].as_u64().ok_or("Minecraft client metadata has no valid size.")?;
+    let client_jar = version_dir.join(format!("{version_id}.jar"));
+    let client_stat = fs::symlink_metadata(&client_jar)
+        .map_err(|_| "Minecraft client JAR is missing. Run Prepare Selected Version first.")?;
+    if !client_stat.file_type().is_file() || client_stat.len() != client_size {
+        return Err("Minecraft client JAR is missing, unsafe, or has the wrong size.".into());
+    }
+    if client_size > 256 * 1024 * 1024 {
+        return Err("Minecraft client JAR exceeds the 256 MB safety limit.".into());
+    }
+    let client_bytes = fs::read(&client_jar)
+        .map_err(|error| format!("Could not verify Minecraft client JAR: {error}"))?;
+    if !sha1_hex(&client_bytes).eq_ignore_ascii_case(client_hash) || !client_bytes.starts_with(b"PK\x03\x04") {
+        return Err("Minecraft client JAR failed SHA-1 or ZIP-signature verification.".into());
+    }
+
+    let resolved = resolve_minecraft_libraries(version_id.clone()).await?;
+    let artifacts = resolved["libraries"].as_array().ok_or("Resolved Minecraft library list is invalid.")?;
+    let mut classpath_paths = vec![client_jar.clone()];
+    let mut native_artifacts = Vec::new();
+    for artifact in artifacts {
+        let relative = artifact["path"].as_str().ok_or("A resolved Minecraft library has no path.")?;
+        validate_library_path(relative)?;
+        if artifact["native"] == true {
+            native_artifacts.push(artifact.clone());
+            continue;
+        }
+        let mut path = game_dir.join("libraries");
+        for part in relative.split('/') {
+            path.push(part);
+        }
+        let stat = fs::symlink_metadata(&path)
+            .map_err(|_| format!("Minecraft library {relative} is missing. Run Prepare Selected Version first."))?;
+        if !stat.file_type().is_file() || stat.len() > 256 * 1024 * 1024 {
+            return Err(format!("Minecraft library {relative} is not a valid regular file."));
+        }
+        if let Some(size) = artifact["size"].as_u64() {
+            if stat.len() != size {
+                return Err(format!("Minecraft library {relative} has the wrong size."));
+            }
+        }
+        if let Some(hash) = artifact["sha1"].as_str() {
+            let bytes = fs::read(&path)
+                .map_err(|error| format!("Could not verify Minecraft library {relative}: {error}"))?;
+            if !sha1_hex(&bytes).eq_ignore_ascii_case(hash) {
+                return Err(format!("Minecraft library {relative} failed SHA-1 verification."));
+            }
+        }
+        classpath_paths.push(path);
+    }
+
+    let natives_directory = version_dir.join(format!("{version_id}-natives"));
+    if !native_artifacts.is_empty() {
+        let mut fingerprint_parts: Vec<String> = native_artifacts.iter().map(|artifact| {
+            format!("{}:{}", artifact["path"].as_str().unwrap_or(""), artifact["sha1"].as_str().unwrap_or(""))
+        }).collect();
+        fingerprint_parts.sort();
+        let fingerprint = sha1_hex(fingerprint_parts.join("\n").as_bytes());
+        if !native_directory_matches(&natives_directory, &fingerprint)? {
+            return Err("Verified native libraries are not extracted or no longer match their manifest. Run Prepare Selected Version first.".into());
+        }
+    }
+
+    let asset_index = &metadata["assetIndex"];
+    let asset_index_id = asset_index["id"].as_str().ok_or("Minecraft metadata has no asset-index identifier.")?;
+    let asset_index_hash = asset_index["sha1"].as_str().ok_or("Minecraft metadata has no asset-index checksum.")?;
+    let asset_index_size = asset_index["size"].as_u64().ok_or("Minecraft metadata has no asset-index size.")?;
+    let asset_index_path = game_dir.join("assets").join("indexes").join(format!("{asset_index_id}.json"));
+    let asset_index_stat = fs::symlink_metadata(&asset_index_path)
+        .map_err(|_| "Minecraft asset index is missing. Run Prepare Selected Version first.")?;
+    if !asset_index_stat.file_type().is_file() || asset_index_stat.len() != asset_index_size
+        || asset_index_size > 32 * 1024 * 1024
+    {
+        return Err("Minecraft asset index is unsafe or has the wrong size.".into());
+    }
+    let asset_index_bytes = fs::read(&asset_index_path)
+        .map_err(|error| format!("Could not verify Minecraft asset index: {error}"))?;
+    if !sha1_hex(&asset_index_bytes).eq_ignore_ascii_case(asset_index_hash) {
+        return Err("Minecraft asset index failed SHA-1 verification.".into());
+    }
+
+    let logging_argument = metadata["logging"]["client"]["argument"].as_str();
+    let logging_file = &metadata["logging"]["client"]["file"];
+    let logging_path = if let Some(id) = logging_file["id"].as_str() {
+        let path = game_dir.join("assets").join("log_configs").join(id);
+        let hash = logging_file["sha1"].as_str().ok_or("Minecraft logging metadata has no SHA-1 checksum.")?;
+        let size = logging_file["size"].as_u64().ok_or("Minecraft logging metadata has no size.")?;
+        let stat = fs::symlink_metadata(&path)
+            .map_err(|_| "Minecraft logging configuration is missing. Run Prepare Selected Version first.")?;
+        if !stat.file_type().is_file() || stat.len() != size || size > 16 * 1024 * 1024 {
+            return Err("Minecraft logging configuration has an invalid size or file type.".into());
+        }
+        let bytes = fs::read(&path)
+            .map_err(|error| format!("Could not verify Minecraft logging configuration: {error}"))?;
+        if !sha1_hex(&bytes).eq_ignore_ascii_case(hash) {
+            return Err("Minecraft logging configuration failed SHA-1 verification.".into());
+        }
+        Some(path)
+    } else {
+        None
+    };
+
+    let java = ensure_java_runtime(version_id.clone()).await?;
+    let java_path = java["java_path"].as_str().ok_or("Java runtime setup did not return an executable path.")?;
+    let classpath = env::join_paths(&classpath_paths)
+        .map_err(|error| format!("Could not construct Minecraft classpath: {error}"))?
+        .to_string_lossy().to_string();
+    let natives_path = if native_artifacts.is_empty() { version_dir.clone() } else { natives_directory };
+    let mut replacements = std::collections::HashMap::new();
+    replacements.insert("classpath".into(), classpath.clone());
+    replacements.insert("classpath_separator".into(), ";".into());
+    replacements.insert("natives_directory".into(), natives_path.to_string_lossy().to_string());
+    replacements.insert("launcher_name".into(), "HyPeR Client".into());
+    replacements.insert("launcher_version".into(), env!("CARGO_PKG_VERSION").into());
+    replacements.insert("version_name".into(), version_id.clone());
+    replacements.insert("game_directory".into(), game_dir.to_string_lossy().to_string());
+    replacements.insert("assets_root".into(), game_dir.join("assets").to_string_lossy().to_string());
+    replacements.insert("assets_index_name".into(), asset_index_id.into());
+    replacements.insert("user_properties".into(), "{}".into());
+    replacements.insert("version_type".into(), "release".into());
+    replacements.insert("resolution_width".into(), "854".into());
+    replacements.insert("resolution_height".into(), "480".into());
+    let platform = current_platform()?;
+    let mut jvm_arguments = if metadata["arguments"]["jvm"].is_array() {
+        resolve_argument_entries(&metadata["arguments"]["jvm"], &platform, &replacements)?
+    } else {
+        Vec::new()
+    };
+    if let (Some(argument), Some(path)) = (logging_argument, logging_path.as_ref()) {
+        jvm_arguments.push(replace_launch_placeholders(
+            argument,
+            &std::collections::HashMap::from([("path".to_string(), path.to_string_lossy().to_string())])
+        ));
+    }
+    if !jvm_arguments.iter().any(|argument| argument.starts_with("-Xmx")) {
+        jvm_arguments.push(format!("-Xmx{memory}M"));
+    }
+    if !jvm_arguments.iter().any(|argument| argument.starts_with("-Xms")) {
+        jvm_arguments.push("-Xms256M".into());
+    }
+    if !jvm_arguments.iter().any(|argument| argument.starts_with("-Djava.library.path=")) {
+        jvm_arguments.push(format!("-Djava.library.path={}", natives_path.display()));
+    }
+    if !jvm_arguments.iter().any(|argument| argument == "-cp" || argument == "-classpath") {
+        jvm_arguments.push("-cp".into());
+        jvm_arguments.push(classpath.clone());
+    }
+    jvm_arguments.push("-Dminecraft.launcher.brand=HyPeR Client".into());
+    jvm_arguments.push(format!("-Dminecraft.launcher.version={}", env!("CARGO_PKG_VERSION")));
+
+    let game_arguments = if metadata["arguments"]["game"].is_array() {
+        resolve_argument_entries(&metadata["arguments"]["game"], &platform, &replacements)?
+    } else if let Some(legacy) = metadata["minecraftArguments"].as_str() {
+        split_legacy_minecraft_arguments(legacy)?
+            .iter()
+            .map(|argument| replace_launch_placeholders(argument, &replacements))
+            .collect()
+    } else {
+        return Err("Minecraft metadata has no supported game argument format.".into());
+    };
+    let main_class = metadata["mainClass"].as_str().ok_or("Minecraft metadata has no main class.")?;
+    Ok(serde_json::json!({
+        "version": version_id,
+        "profile_id": profile_id,
+        "memory_mb": memory,
+        "java_path": java_path,
+        "main_class": main_class,
+        "jvm_arguments": jvm_arguments,
+        "game_arguments": game_arguments,
+        "classpath_entry_count": classpath_paths.len(),
+        "native_library_count": native_artifacts.len(),
+        "assets_index": asset_index_id,
+        "requires_authentication": true,
+        "required_auth_fields": ["auth_player_name", "auth_uuid", "auth_access_token", "user_type"],
+        "ready_to_launch": false,
+        "message": "Launch arguments and the classpath are prepared. Official Microsoft authentication and secure token storage must be completed before the game process can be started."
     }))
 }
 
