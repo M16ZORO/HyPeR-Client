@@ -1,0 +1,117 @@
+# HyPeR Client — All-in-One Product Architecture
+
+## Product definition
+
+HyPeR Client is intended to be a complete, integrated Minecraft: Java Edition client experience, not merely a launcher that downloads a small collection of mods. The launcher, game setup, mod management, in-game client menu, HUD, performance tools, profiles, and server shortcuts should work together as one product.
+
+The product takes inspiration from the convenience and breadth users associate with Dawn Client, FastClient, and Lunar Client. HyPeR must remain an independent implementation: do not copy their proprietary source code, artwork, branding, UI assets, or protected content, and do not imply endorsement or affiliation.
+
+## One product, two connected layers
+
+### Desktop launcher
+
+The Windows desktop application is the control center. It is responsible for:
+
+- Official Microsoft sign-in, account switching, and Minecraft ownership checks.
+- Discovering Minecraft versions and compatible mod loaders.
+- Installing and updating game versions, Java runtimes, loaders, libraries, assets, and client components.
+- Installing, updating, enabling, disabling, and removing compatible mods with dependency/conflict checks.
+- Managing modpacks, game profiles, memory settings, Java settings, and shared game files.
+- Managing multiplayer server entries and launching a selected server.
+- Checking for HyPeR updates and asking before applying them.
+- Preserving existing Minecraft data and never silently deleting worlds, screenshots, resource packs, or settings.
+
+### In-game HyPeR client
+
+The JVM-side client component provides the experience while Minecraft is running:
+
+- A consistent HyPeR menu and module framework.
+- Searchable categories, module toggles, settings, keybinds, favorites, and profiles.
+- A configurable HUD with movable, scalable, and hideable widgets.
+- PvP tools such as keystrokes, CPS, FPS, ping, coordinates, armor, potion status, combo information, and other legitimate client-side displays.
+- Survival/SMP utilities such as waypoints, coordinates, status displays, and configurable quality-of-life widgets.
+- Performance options and carefully selected compatible optimization integrations.
+- Per-profile configuration that is applied when that profile is launched.
+
+Features must be exposed only where they are technically compatible with the target Minecraft version and loader. Do not promise identical APIs or identical feature behavior across versions where Minecraft changed the underlying systems.
+
+## Legacy and modern compatibility
+
+The compatibility target is Minecraft Java Edition **1.8.9 through the latest stable release**, including the versions between them. Legacy support must not take priority over modern support, and modern support must not be reduced to a maintenance-only afterthought.
+
+Use version/loader adapters rather than pretending one binary can safely support every Minecraft release:
+
+- **Minecraft 1.8.9:** a dedicated legacy adapter, using the appropriate supported Forge toolchain for the selected feature set.
+- **Other legacy and transitional versions:** separate adapters for the loader/version combinations that can be built and maintained reliably.
+- **Modern versions:** actively maintained Fabric adapters, with additional loader support considered when it provides a stable, testable user experience.
+- **Latest stable Minecraft:** add and validate the latest stable release as part of the compatibility update process.
+
+The version list is a target, not a declaration that all versions are already supported. A version may be marked supported only after its adapter compiles, its metadata is correct, its package installs, and automated compatibility checks pass. Gameplay validation is required before calling a build stable.
+
+## Technical architecture
+
+Minecraft Java Edition mods execute on the JVM. Therefore, a native Rust launcher cannot replace the JVM entrypoint for Fabric/Forge mods.
+
+- **Rust + Tauri:** desktop application backend, secure local operations, installation orchestration, profile state, process management, and shared non-game-specific logic.
+- **React + TypeScript:** desktop user interface.
+- **Java/Kotlin JVM adapters:** in-game entrypoints and version/loader-specific Minecraft integration.
+- **Shared client specification:** common module IDs, setting schemas, keybind definitions, profile/config formats, and capability declarations are versioned independently from adapter code.
+- **Installer:** a conventional Windows installer/bootstrapper, separate from the in-game mod and desktop application implementation.
+
+Avoid adding a native Rust/JNI bridge unless profiling demonstrates a real need. It increases packaging and compatibility complexity and is not required for ordinary HUD or menu features.
+
+## Shared module contract
+
+Each module should declare:
+
+- Stable module identifier and display name.
+- Category and supported playstyles.
+- Version/loader capability requirements.
+- Default enabled state and default keybind.
+- Typed, validated settings with safe ranges.
+- Whether it contributes a HUD widget.
+- Configuration migration behavior.
+- Automated tests for its shared settings and behavior.
+
+Adapters may implement a module differently when Minecraft APIs differ, but should preserve the same user-facing configuration where practical. Unsupported modules must be clearly unavailable for that version rather than silently doing nothing.
+
+## Performance and quality requirements
+
+- Keep the always-running client lightweight; avoid unnecessary polling, allocations, background threads, and heavyweight dependencies.
+- Make optional modules lazy or inactive until enabled where practical.
+- Provide sensible defaults for low-memory systems and integrated graphics.
+- Do not promise FPS increases without repeatable benchmarks.
+- Benchmark startup time, idle memory, and frame-time impact on representative low-end and modern hardware.
+- Keep performance features separate from gameplay advantages that would violate server rules.
+- Never bundle cheats, authentication bypasses, cracked launch support, or pirated game files.
+
+## Release and compatibility gates
+
+A version/loader target is not release-ready until all applicable gates pass:
+
+1. Dependency resolution and compilation.
+2. Unit tests for shared module schemas and configuration migration.
+3. Automated tests for version metadata, loader selection, install paths, and package contents.
+4. Clean install and upgrade checks that preserve user data.
+5. In-game smoke tests for menu opening, module toggles, HUD rendering, keybinds, and config persistence.
+6. Performance regression checks against a recorded baseline.
+7. Clear release notes describing supported Minecraft versions, loaders, and known limitations.
+
+Hosted CI can validate builds and automated checks, but cannot fully prove GPU behavior, frame pacing, or real gameplay on every machine. Do not label a version stable based on compilation alone.
+
+## Current repository status (honest baseline)
+
+At the time this architecture was recorded, the repository contains a Tauri/React launcher foundation and one small Fabric client-mod implementation targeting Minecraft 1.21.4. The mod currently has a basic Right Shift menu and a limited HUD (keystrokes, FPS, and coordinates). The workflow builds the 1.21.4 Fabric mod only.
+
+The repository does **not** yet contain the complete all-in-one feature set described above, a working end-to-end authenticated Minecraft launch pipeline, or a verified 1.8.9 adapter. Do not advertise universal compatibility or feature parity until those pieces are implemented and tested.
+
+## Implementation order
+
+1. Establish shared module/configuration contracts and adapter boundaries without breaking the existing 1.21.4 build.
+2. Build the in-game menu and HUD framework as the foundation for all modules.
+3. Expand the modern Fabric implementation and its automated tests.
+4. Add the dedicated 1.8.9 adapter and compatibility checks.
+5. Add intermediate version/loader adapters in maintainable batches.
+6. Integrate the launcher installation, profile, mod-resolution, and launch pipeline.
+7. Add server management, modpack workflows, updater, localization, and final release packaging.
+8. Run compatibility and performance gates before marking each target stable.
