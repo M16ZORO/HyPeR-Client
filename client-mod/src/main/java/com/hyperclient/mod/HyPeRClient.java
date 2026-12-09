@@ -28,22 +28,20 @@ public final class HyPeRClient implements ClientModInitializer {
     private static final Map<String, int[]> HUD_POSITIONS = new LinkedHashMap<>();
 
     static {
-        MODULES.put("Keystrokes", true);
-        MODULES.put("FPS Counter", true);
-        MODULES.put("Coordinates", false);
-        HUD_POSITIONS.put("FPS Counter", new int[]{8, 8});
-        HUD_POSITIONS.put("Coordinates", new int[]{8, 22});
-        HUD_POSITIONS.put("Keystrokes", new int[]{8, 36});
+        for (ModuleRegistry.Definition module : ModuleRegistry.all()) {
+            MODULES.put(module.name(), module.enabledByDefault());
+            if (module.hasHudWidget()) {
+                HUD_POSITIONS.put(module.name(), new int[]{8, 8 + HUD_POSITIONS.size() * 14});
+            }
+        }
     }
 
-    public static boolean isModuleEnabled(String name) {
-        return MODULES.getOrDefault(name, false);
-    }
+    public static boolean isModuleEnabled(String name) { return MODULES.getOrDefault(name, false); }
 
     public static void toggleModule(String name) {
         if (!MODULES.containsKey(name)) return;
         MODULES.put(name, !isModuleEnabled(name));
-        saveHudPositions();
+        saveSettings();
     }
 
     public static int getHudX(String name) {
@@ -61,23 +59,23 @@ public final class HyPeRClient implements ClientModInitializer {
         HUD_POSITIONS.put(name, new int[]{Math.max(0, Math.min(x, 10000)), Math.max(0, Math.min(y, 10000))});
     }
 
-    public static void saveHudSettings() {
-        saveHudPositions();
-    }
+    public static void saveHudSettings() { saveSettings(); }
 
     public static void resetHudPositions() {
-        HUD_POSITIONS.put("FPS Counter", new int[]{8, 8});
-        HUD_POSITIONS.put("Coordinates", new int[]{8, 22});
-        HUD_POSITIONS.put("Keystrokes", new int[]{8, 36});
-        saveHudPositions();
+        int index = 0;
+        for (String name : HUD_POSITIONS.keySet()) {
+            HUD_POSITIONS.put(name, new int[]{8, 8 + index * 14});
+            index++;
+        }
+        saveSettings();
     }
 
-    private static Path hudConfigPath() {
-        return FabricLoader.getInstance().getConfigDir().resolve("hyperclient-hud.json");
+    private static Path configPath() {
+        return FabricLoader.getInstance().getConfigDir().resolve("hyperclient.json");
     }
 
-    private static void loadHudPositions() {
-        Path config = hudConfigPath();
+    private static void loadSettings() {
+        Path config = configPath();
         if (!Files.isRegularFile(config)) return;
         try {
             if (Files.size(config) > 64 * 1024) return;
@@ -92,35 +90,45 @@ public final class HyPeRClient implements ClientModInitializer {
                     }
                 });
             }
-            for (String name : HUD_POSITIONS.keySet()) {
-                JsonElement value = root.get(name);
-                if (value == null || !value.isJsonObject()) continue;
-                JsonObject position = value.getAsJsonObject();
-                if (position.has("x") && position.has("y")) {
-                    int x = position.get("x").getAsInt();
-                    int y = position.get("y").getAsInt();
-                    HUD_POSITIONS.put(name, new int[]{Math.max(0, Math.min(x, 10000)), Math.max(0, Math.min(y, 10000))});
+            JsonElement positionsElement = root.get("hud");
+            if (positionsElement != null && positionsElement.isJsonObject()) {
+                JsonObject positions = positionsElement.getAsJsonObject();
+                for (String name : HUD_POSITIONS.keySet()) {
+                    JsonElement value = positions.get(name);
+                    if (value == null || !value.isJsonObject()) continue;
+                    JsonObject position = value.getAsJsonObject();
+                    if (position.has("x") && position.has("y")
+                        && position.get("x").isJsonPrimitive() && position.get("y").isJsonPrimitive()) {
+                        int x = position.get("x").getAsInt();
+                        int y = position.get("y").getAsInt();
+                        HUD_POSITIONS.put(name, new int[]{
+                            Math.max(0, Math.min(x, 10000)), Math.max(0, Math.min(y, 10000))
+                        });
+                    }
                 }
             }
         } catch (Exception ignored) {
-            // Keep safe defaults if the user's HUD settings file is missing or malformed.
+            // Preserve safe defaults if the user's settings file is missing or malformed.
         }
     }
 
-    private static void saveHudPositions() {
+    private static void saveSettings() {
         JsonObject root = new JsonObject();
         JsonObject modules = new JsonObject();
-        MODULES.forEach((name, enabled) -> modules.addProperty(name, enabled));
+        MODULES.forEach(modules::addProperty);
         root.add("modules", modules);
+        JsonObject hud = new JsonObject();
         HUD_POSITIONS.forEach((name, position) -> {
             JsonObject value = new JsonObject();
             value.addProperty("x", position[0]);
             value.addProperty("y", position[1]);
-            root.add(name, value);
+            hud.add(name, value);
         });
+        root.add("hud", hud);
+
         Path temporary = null;
         try {
-            Path config = hudConfigPath();
+            Path config = configPath();
             Files.createDirectories(config.getParent());
             temporary = config.resolveSibling(config.getFileName().toString() + ".tmp");
             Files.writeString(temporary, root.toString());
@@ -133,12 +141,12 @@ public final class HyPeRClient implements ClientModInitializer {
             if (temporary != null) {
                 try { Files.deleteIfExists(temporary); } catch (IOException cleanupIgnored) { }
             }
-            // A settings write failure should not crash Minecraft or destroy the previous config.
+            // A settings write failure must not crash Minecraft or destroy the previous config.
         }
     }
 
-    private static int visibleHudX(MinecraftClient client, String name, String text) {
-        int maximum = Math.max(0, client.getWindow().getScaledWidth() - client.textRenderer.getWidth(text));
+    private static int visibleHudX(MinecraftClient client, String name, String value) {
+        int maximum = Math.max(0, client.getWindow().getScaledWidth() - client.textRenderer.getWidth(value));
         return Math.max(0, Math.min(getHudX(name), maximum));
     }
 
@@ -149,43 +157,37 @@ public final class HyPeRClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        loadHudPositions();
+        loadSettings();
         openMenu = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-            "key.hyperclient.open_menu",
-            InputUtil.Type.KEYSYM,
-            GLFW.GLFW_KEY_RIGHT_SHIFT,
-            KeyBinding.MISC_CATEGORY
+            "key.hyperclient.open_menu", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_SHIFT, KeyBinding.MISC_CATEGORY
         ));
-
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (openMenu.wasPressed()) {
                 if (client.currentScreen == null) client.setScreen(new HyPeRMenuScreen());
                 else if (client.currentScreen instanceof HyPeRMenuScreen) client.setScreen(null);
             }
         });
-
         HudRenderCallback.EVENT.register((context, tickCounter) -> {
             MinecraftClient client = MinecraftClient.getInstance();
             if (client.player == null || client.options.hudHidden) return;
-
             if (isModuleEnabled("FPS Counter")) {
-                String text = "FPS: " + client.getCurrentFps();
-                context.drawTextWithShadow(client.textRenderer, text,
-                    visibleHudX(client, "FPS Counter", text), visibleHudY(client, "FPS Counter"), 0xFFE9D9FF);
+                String value = "FPS: " + client.getCurrentFps();
+                context.drawTextWithShadow(client.textRenderer, value,
+                    visibleHudX(client, "FPS Counter", value), visibleHudY(client, "FPS Counter"), 0xFFE9D9FF);
             }
             if (isModuleEnabled("Coordinates")) {
-                var pos = client.player.getBlockPos();
-                String text = "XYZ: " + pos.getX() + " " + pos.getY() + " " + pos.getZ();
-                context.drawTextWithShadow(client.textRenderer, text,
-                    visibleHudX(client, "Coordinates", text), visibleHudY(client, "Coordinates"), 0xFFE9D9FF);
+                var position = client.player.getBlockPos();
+                String value = "XYZ: " + position.getX() + " " + position.getY() + " " + position.getZ();
+                context.drawTextWithShadow(client.textRenderer, value,
+                    visibleHudX(client, "Coordinates", value), visibleHudY(client, "Coordinates"), 0xFFE9D9FF);
             }
             if (isModuleEnabled("Keystrokes")) {
-                String keys = (client.options.forwardKey.isPressed() ? "W" : "w") + "  "
+                String value = (client.options.forwardKey.isPressed() ? "W" : "w") + "  "
                     + (client.options.leftKey.isPressed() ? "A" : "a") + "  "
                     + (client.options.backKey.isPressed() ? "S" : "s") + "  "
                     + (client.options.rightKey.isPressed() ? "D" : "d");
-                context.drawTextWithShadow(client.textRenderer, keys,
-                    visibleHudX(client, "Keystrokes", keys), visibleHudY(client, "Keystrokes"), 0xFFE9D9FF);
+                context.drawTextWithShadow(client.textRenderer, value,
+                    visibleHudX(client, "Keystrokes", value), visibleHudY(client, "Keystrokes"), 0xFFE9D9FF);
             }
         });
     }
