@@ -70,7 +70,7 @@ An early-access Windows NSIS installer has been produced by CI. This is a **beta
 The following items are present in the repository and will be audited as part of the rebuild; their presence alone does not mean they have passed the new quality gates.
 
 - Tauri 2 desktop shell with a React, TypeScript, and Vite interface.
-- Official Mojang Minecraft version-manifest retrieval.
+- Official Mojang Minecraft version-manifest retrieval and a version-metadata resolver that accepts only exact versions from the official manifest, validates Mojang metadata/download origins, checks the client SHA-1 format and size, and validates the asset-index metadata. This is metadata resolution only; it does not yet download or install the complete game.
 - Modrinth mod search and single-JAR installation with compatibility filtering, filename validation, download-size limits, and SHA-512 verification.
 - Java runtime detection and default Minecraft game-directory discovery.
 - Fabric installer download and invocation for the selected Minecraft version.
