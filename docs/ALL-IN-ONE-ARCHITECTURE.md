@@ -101,9 +101,9 @@ Hosted CI can validate builds and automated checks, but cannot fully prove GPU b
 
 ## Complete rebuild and verification standard
 
-HyPeR Client is undergoing a complete rebuild. The rebuild tracker starts at 0%; this is a fresh engineering baseline and does not erase repository history or imply that earlier work was lost. Existing implementations must be audited and either retained with evidence, refactored, or replaced.
+HyPeR Client is undergoing a complete rebuild because development exposed numerous problems, including incomplete integration between the launcher and the game client, unfinished authentication and launch workflows, gaps in legacy-to-modern compatibility, and defects found by automated checks. The existing architecture needs a consistent, testable foundation before more features are layered onto it. The rebuild tracker starts at 0%; this is a fresh engineering baseline and does not erase repository history or imply that earlier work was lost. Existing implementations must be audited and either retained with evidence, refactored, or replaced.
 
-The quality target is zero known defects at release. Every subsystem must have explicit acceptance criteria and pass its applicable automated tests, security checks, data-preservation checks, compatibility builds, and in-game smoke tests. Compilation alone is insufficient. Do not claim the product is error-free until all required gates have passed; absolute freedom from every possible defect cannot be guaranteed.
+The goal is a complete, stable, and error-free product with zero known defects at release. Every subsystem must have explicit acceptance criteria and pass its applicable automated tests, security checks, data-preservation checks, compatibility builds, and in-game smoke tests. Compilation alone is insufficient. Do not claim the product is error-free until all required gates have passed. Absolute freedom from every possible undiscovered defect cannot be guaranteed honestly, but every defect found by the required verification must be fixed before release.
 
 ## Current repository status (honest baseline)
 
