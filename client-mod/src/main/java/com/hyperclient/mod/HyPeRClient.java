@@ -38,9 +38,9 @@ public final class HyPeRClient implements ClientModInitializer {
 
     public static boolean isModuleEnabled(String id) { return MODULES.getOrDefault(id, false); }
 
-    public static void toggleModule(String name) {
-        if (!MODULES.containsKey(name)) return;
-        MODULES.put(name, !isModuleEnabled(name));
+    public static void toggleModule(String id) {
+        if (!MODULES.containsKey(id)) return;
+        MODULES.put(id, !isModuleEnabled(id));
         saveSettings();
     }
 
@@ -83,10 +83,14 @@ public final class HyPeRClient implements ClientModInitializer {
             JsonElement modulesElement = root.get("modules");
             if (modulesElement != null && modulesElement.isJsonObject()) {
                 JsonObject modules = modulesElement.getAsJsonObject();
-                MODULES.forEach((name, enabled) -> {
-                    JsonElement value = modules.get(name);
+                MODULES.forEach((id, enabled) -> {
+                    JsonElement value = modules.get(id);
+                    if (value == null) {
+                        ModuleRegistry.Definition definition = ModuleRegistry.findById(id);
+                        if (definition != null) value = modules.get(definition.name());
+                    }
                     if (value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isBoolean()) {
-                        MODULES.put(name, value.getAsBoolean());
+                        MODULES.put(id, value.getAsBoolean());
                     }
                 });
             }
@@ -118,7 +122,7 @@ public final class HyPeRClient implements ClientModInitializer {
     private static void saveSettings() {
         JsonObject root = new JsonObject();
         JsonObject modules = new JsonObject();
-        MODULES.forEach((name, enabled) -> modules.addProperty(name, enabled));
+        MODULES.forEach((id, enabled) -> modules.addProperty(id, enabled));
         root.add("modules", modules);
         JsonObject hud = new JsonObject();
         HUD_POSITIONS.forEach((name, position) -> {
