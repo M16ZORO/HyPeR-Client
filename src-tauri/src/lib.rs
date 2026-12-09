@@ -12,6 +12,7 @@ pub fn run() {
             install_modrinth_mod,
             detect_java,
             get_game_directory,
+            get_profile_game_directory,
             install_fabric
         ])
         .run(tauri::generate_context!())
@@ -66,7 +67,7 @@ async fn search_modrinth_mods(query: String, game_version: Option<String>, loade
 }
 
 #[tauri::command]
-async fn install_modrinth_mod(project_id: String, game_version: String, loader: String) -> Result<String, String> {
+async fn install_modrinth_mod(project_id: String, game_version: String, loader: String, profile_id: Option<String>) -> Result<String, String> {
     if project_id.is_empty() || project_id.len() > 64 || !project_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
         return Err("Invalid Modrinth project identifier.".into());
     }
@@ -117,7 +118,11 @@ async fn install_modrinth_mod(project_id: String, game_version: String, loader: 
         return Err("Downloaded mod failed its SHA-512 integrity check; the file was not installed.".into());
     }
 
-    let mods_dir = PathBuf::from(get_game_directory()?).join("mods");
+    let game_dir = match profile_id.as_deref() {
+        Some(id) => profile_game_directory(id)?,
+        None => PathBuf::from(get_game_directory()?),
+    };
+    let mods_dir = game_dir.join("mods");
     fs::create_dir_all(&mods_dir).map_err(|e| format!("Could not create mods directory: {e}"))?;
     let destination = mods_dir.join(filename);
     if destination.exists() {
@@ -169,8 +174,25 @@ fn get_game_directory() -> Result<String, String> {
     Ok(path.to_string_lossy().to_string())
 }
 
+fn profile_game_directory(profile_id: &str) -> Result<PathBuf, String> {
+    if !safe_profile_id(profile_id) {
+        return Err("Invalid profile identifier.".into());
+    }
+    let base = env::var_os("APPDATA").map(PathBuf::from)
+        .or_else(|| env::var_os("USERPROFILE").map(|p| PathBuf::from(p).join("AppData/Roaming")))
+        .ok_or("Could not locate the Windows application data directory")?;
+    let path = base.join("HyPeR Client").join("instances").join(profile_id).join(".minecraft");
+    fs::create_dir_all(&path).map_err(|e| format!("Could not create profile game directory: {e}"))?;
+    Ok(path)
+}
+
 #[tauri::command]
-async fn install_fabric(game_version: String, loader_version: Option<String>) -> Result<String, String> {
+fn get_profile_game_directory(profile_id: String) -> Result<String, String> {
+    Ok(profile_game_directory(&profile_id)?.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+async fn install_fabric(game_version: String, loader_version: Option<String>, profile_id: Option<String>) -> Result<String, String> {
     if !safe_version(&game_version) { return Err("Invalid Minecraft version identifier.".into()); }
     let java_path = java_executable();
     let java = Command::new(&java_path).arg("-version").output()
@@ -187,7 +209,10 @@ async fn install_fabric(game_version: String, loader_version: Option<String>) ->
         ));
     }
 
-    let game_dir = PathBuf::from(get_game_directory()?);
+    let game_dir = match profile_id.as_deref() {
+        Some(id) => profile_game_directory(id)?,
+        None => PathBuf::from(get_game_directory()?),
+    };
     let client = http_client()?;
     let loader = match loader_version {
         Some(v) if safe_version(&v) => v,
@@ -309,6 +334,13 @@ fn required_java_major(minecraft_version: &str) -> u32 {
     }
 }
 
+fn safe_profile_id(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 48
+        && value.as_bytes().first().is_some_and(|byte| byte.is_ascii_alphanumeric())
+        && value.chars().all(|character| character.is_ascii_alphanumeric() || character == '-' || character == '_')
+}
+
 fn safe_version(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 40
@@ -373,7 +405,7 @@ fn http_client() -> Result<reqwest::Client, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_trusted_modrinth_download_url, parse_java_major, required_java_major, safe_mod_filename, safe_version};
+    use super::{is_trusted_modrinth_download_url, parse_java_major, required_java_major, safe_mod_filename, safe_profile_id, safe_version};
 
     #[test]
     fn accepts_only_the_exact_modrinth_https_download_origin() {
@@ -401,6 +433,20 @@ mod tests {
         assert_eq!(required_java_major("1.18.2"), 17);
         assert_eq!(required_java_major("1.17.1"), 16);
         assert_eq!(required_java_major("1.16.5"), 8);
+    }
+
+    #[test]
+    fn accepts_safe_profile_identifiers() {
+        for value in ["default", "pvp", "survival", "custom-k8x2", "profile_01"] {
+            assert!(safe_profile_id(value), "expected {value:?} to be accepted");
+        }
+    }
+
+    #[test]
+    fn rejects_unsafe_profile_identifiers() {
+        for value in ["", "../outside", "profile/name", "profile\\\\name", "two words", ".hidden", "x".repeat(49).as_str()] {
+            assert!(!safe_profile_id(value), "expected {value:?} to be rejected");
+        }
     }
 
     #[test]
