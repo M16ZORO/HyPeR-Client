@@ -112,7 +112,8 @@ public final class HyPeRMenuScreen extends Screen {
             context.drawTextWithShadow(textRenderer, "Drag widgets to reposition them.", left + 15, top + 68, 0xFFB9A8CC);
             drawHudWidget(context, "FPS Counter", "FPS: 144", 0xFF9B5CFF);
             drawHudWidget(context, "Coordinates", "XYZ: 120 64 -32", 0xFF4F9BCE);
-            drawHudWidget(context, "Keystrokes", "W   A   S   D", 0xFF4BAE82);\n            drawHudWidget(context, "Ping", "Ping: 42ms", 0xFFCE9A4F);
+            drawHudWidget(context, "Keystrokes", "W   A   S   D", 0xFF4BAE82);
+            drawHudWidget(context, "Ping", "Ping: 42ms", 0xFFCE9A4F);
             context.drawText(textRenderer, "Positions are saved automatically.", left + 15, top + 246, 0xFF8F829E, false);
         }
         super.render(context, mouseX, mouseY, delta);
@@ -130,7 +131,8 @@ public final class HyPeRMenuScreen extends Screen {
     private int getWidgetWidth(String name) {
         String sample = switch (name) {
             case "Coordinates" -> "XYZ: 120 64 -32";
-            case "Keystrokes" -> "W   A   S   D";\n            case "Ping" -> "Ping: 42ms";
+            case "Keystrokes" -> "W   A   S   D";
+            case "Ping" -> "Ping: 42ms";
             default -> "FPS: 144";
         };
         return textRenderer.getWidth(sample) + 18;
