@@ -53,13 +53,15 @@ These are accepted product requirements, not proof that every feature is complet
 
 ## Complete rebuild
 
-HyPeR Client is entering a **complete, ground-up rebuild and quality-hardening cycle**. The project progress baseline is reset to **0% for this rebuild**; this does not erase Git history or discard the existing repository. Existing code and documentation are reference material to audit, retain where sound, refactor where needed, and replace where necessary.
+HyPeR Client is undergoing a **complete rebuild from the ground up** because development exposed numerous problems that made it harder to maintain and move forward reliably. These include incomplete integration between the launcher and in-game client, unfinished end-to-end game setup and launch flows, gaps in Minecraft-version compatibility, and defects discovered during automated validation. Continuing to layer features onto an inconsistent foundation would increase the risk of more failures, so the project is being comprehensively reviewed, reorganized, corrected, and rebuilt.
 
-The quality objective is **zero known defects at release**. Every component must be reviewed, tested, and verified before it is marked complete. No software project can honestly be guaranteed absolutely error-free, so HyPeR will not claim that status until the applicable automated checks, clean-install/upgrade checks, compatibility checks, and real gameplay validation have passed. A green build alone is not proof of a bug-free product.
+The rebuild progress baseline is **0%**. This resets the rebuild tracker only; it does not erase Git history or discard useful existing work. Existing code and documentation will be audited, retained where sound, refactored where necessary, and replaced where the design is unreliable.
+
+The goal is a **complete, stable, and error-free HyPeR Client**, with zero known defects at release. Every component must be reviewed, tested, and verified before it is marked complete. We will not call the project error-free merely because it compiles or a CI run turns green; the relevant automated checks, clean-install and upgrade checks, compatibility checks, security and data-preservation checks, and real gameplay validation must pass first. No software project can honestly guarantee that no undiscovered bug exists, but the release standard is to find and fix every defect the verification process can identify.
 
 ### Rebuild progress
 
-**Rebuild progress: 0%** — the new baseline for the complete rebuild, not a statement that the previous work never existed. Progress will increase only as rebuilt components pass their defined verification gates.
+**Rebuild progress: 0%** — the new baseline for the complete rebuild after the problems encountered during development; previous work remains in Git history and will be audited. Progress will increase only as rebuilt components pass their defined verification gates.
 
 An early-access Windows NSIS installer has been produced by CI. This is a **beta development build**, not a finished public release. A successful CI run proves only the checks and packaging steps that actually ran; the installer still needs an installation and gameplay test on a Windows PC.
 
