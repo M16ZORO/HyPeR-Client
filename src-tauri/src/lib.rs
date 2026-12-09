@@ -798,7 +798,7 @@ async fn download_verified_runtime_file(
 ) -> Result<(), String> {
     validate_library_path(relative)?;
     if !is_trusted_mojang_game_download_url(url) || !is_sha1(hash)
-        || size == 0 || size > 256 * 1024 * 1024
+        || size > 256 * 1024 * 1024
     {
         return Err(format!("Java runtime file {relative} has unsafe URL, checksum, or size metadata."));
     }
@@ -918,6 +918,42 @@ async fn ensure_java_runtime(version_id: String) -> Result<Value, String> {
     if files.is_empty() || files.len() > 20_000 {
         return Err("Java runtime manifest contains an invalid number of entries.".into());
     }
+    let mut declared_runtime_size = 0u64;
+    let mut manifest_has_java = false;
+    for (relative, entry) in files {
+        validate_library_path(relative)
+            .map_err(|_| format!("Mojang runtime manifest contains an unsafe path: {relative}"))?;
+        match entry["type"].as_str() {
+            Some("directory") => {}
+            Some("file") => {
+                let download = &entry["downloads"]["raw"];
+                let url = download["url"].as_str().ok_or_else(|| format!("Java runtime file {relative} has no raw download URL."))?;
+                let hash = download["sha1"].as_str().ok_or_else(|| format!("Java runtime file {relative} has no SHA-1 checksum."))?;
+                let size = download["size"].as_u64().ok_or_else(|| format!("Java runtime file {relative} has no valid size."))?;
+                if !is_trusted_mojang_game_download_url(url) || !is_sha1(hash) || size > 256 * 1024 * 1024 {
+                    return Err(format!("Java runtime file {relative} failed URL, checksum, or size validation."));
+                }
+                declared_runtime_size = declared_runtime_size.checked_add(size)
+                    .ok_or("Java runtime size total overflowed.")?;
+                if declared_runtime_size > 2 * 1024 * 1024 * 1024 {
+                    return Err("Mojang Java runtime exceeds the 2 GB installation safety limit.".into());
+                }
+                if relative.eq_ignore_ascii_case("bin/java.exe") {
+                    manifest_has_java = true;
+                }
+            }
+            Some("link") => {
+                let target = entry["target"].as_str()
+                    .ok_or_else(|| format!("Java runtime link {relative} has no target."))?;
+                validate_library_path(target)
+                    .map_err(|_| format!("Java runtime link {relative} has an unsafe target."))?;
+            }
+            _ => return Err(format!("Mojang Java runtime contains an unsupported entry type at {relative}.")),
+        }
+    }
+    if !manifest_has_java {
+        return Err("Mojang Java runtime manifest does not contain bin/java.exe.".into());
+    }
 
     let runtime_version = release["version"]["name"].as_str()
         .filter(|value| safe_version(value))
@@ -933,6 +969,47 @@ async fn ensure_java_runtime(version_id: String) -> Result<Value, String> {
     let destination = platform_dir.join(runtime_version);
     match fs::symlink_metadata(&destination) {
         Ok(metadata) if metadata.file_type().is_dir() => {
+            for (relative, entry) in files {
+                let path = destination.join(relative.replace('/', std::path::MAIN_SEPARATOR_STR));
+                match entry["type"].as_str() {
+                    Some("directory") => {
+                        let item = fs::symlink_metadata(&path)
+                            .map_err(|_| format!("Existing Java runtime directory {relative} is missing; the runtime was preserved."))?;
+                        if !item.file_type().is_dir() {
+                            return Err(format!("Existing Java runtime path {relative} is not a real directory; it was preserved."));
+                        }
+                    }
+                    Some("file") => {
+                        let item = fs::symlink_metadata(&path)
+                            .map_err(|_| format!("Existing Java runtime file {relative} is missing; the runtime was preserved."))?;
+                        if !item.file_type().is_file() {
+                            return Err(format!("Existing Java runtime file {relative} is not a regular file; it was preserved."));
+                        }
+                        let bytes = fs::read(&path)
+                            .map_err(|error| format!("Could not verify existing Java runtime file {relative}: {error}"))?;
+                        let download = &entry["downloads"]["raw"];
+                        let hash = download["sha1"].as_str().unwrap_or("");
+                        let size = download["size"].as_u64().unwrap_or(u64::MAX);
+                        if bytes.len() as u64 != size || !sha1_hex(&bytes).eq_ignore_ascii_case(hash) {
+                            return Err(format!("Existing Java runtime file {relative} failed SHA-1 verification; it was preserved."));
+                        }
+                    }
+                    Some("link") => {
+                        let target = entry["target"].as_str().unwrap_or("");
+                        let target_path = destination.join(target.replace('/', std::path::MAIN_SEPARATOR_STR));
+                        let item = fs::symlink_metadata(&path)
+                            .map_err(|_| format!("Existing Java runtime link {relative} is missing; the runtime was preserved."))?;
+                        let target_item = fs::symlink_metadata(&target_path)
+                            .map_err(|_| format!("Existing Java runtime link target for {relative} is missing; the runtime was preserved."))?;
+                        if !item.file_type().is_file() || !target_item.file_type().is_file()
+                            || fs::read(&path).ok() != fs::read(&target_path).ok()
+                        {
+                            return Err(format!("Existing Java runtime link {relative} failed verification; it was preserved."));
+                        }
+                    }
+                    _ => return Err(format!("Existing Java runtime contains an unsupported entry type at {relative}.")),
+                }
+            }
             let java = destination.join("bin").join("java.exe");
             let java_metadata = fs::symlink_metadata(&java)
                 .map_err(|_| format!("Existing Mojang Java runtime {} is incomplete; it was preserved.", destination.display()))?;
@@ -962,11 +1039,8 @@ async fn ensure_java_runtime(version_id: String) -> Result<Value, String> {
     let staging = platform_dir.join(format!(".hyper-runtime-{}-{nonce}", std::process::id()));
     fs::create_dir(&staging)
         .map_err(|error| format!("Could not create Java runtime staging directory: {error}"))?;
-    let mut total_size = 0u64;
-    let mut java_found = false;
-
     for (relative, entry) in files {
-        if !validate_library_path(relative).is_ok() {
+        if validate_library_path(relative).is_err() {
             let _ = fs::remove_dir_all(&staging);
             return Err(format!("Mojang runtime manifest contains an unsafe path: {relative}"));
         }
@@ -983,35 +1057,48 @@ async fn ensure_java_runtime(version_id: String) -> Result<Value, String> {
             }
             Some("file") => {
                 let download = &entry["downloads"]["raw"];
-                let url = download["url"].as_str().ok_or_else(|| format!("Java runtime file {relative} has no raw download URL."))?;
-                let hash = download["sha1"].as_str().ok_or_else(|| format!("Java runtime file {relative} has no SHA-1 checksum."))?;
-                let size = download["size"].as_u64().ok_or_else(|| format!("Java runtime file {relative} has no valid size."))?;
-                total_size = total_size.checked_add(size).ok_or("Java runtime size total overflowed.")?;
-                if total_size > 2 * 1024 * 1024 * 1024 {
-                    let _ = fs::remove_dir_all(&staging);
-                    return Err("Mojang Java runtime exceeds the 2 GB installation safety limit.".into());
-                }
-                if relative.eq_ignore_ascii_case("bin/java.exe") {
-                    java_found = true;
-                }
+                let url = download["url"].as_str().unwrap_or("");
+                let hash = download["sha1"].as_str().unwrap_or("");
+                let size = download["size"].as_u64().unwrap_or(u64::MAX);
                 if let Err(error) = download_verified_runtime_file(&client, &staging, relative, url, hash, size).await {
                     let _ = fs::remove_dir_all(&staging);
                     return Err(error);
                 }
             }
             Some("link") => {
-                let _ = fs::remove_dir_all(&staging);
-                return Err(format!("Mojang Java runtime contains an unsupported symbolic link entry: {relative}."));
+                let target = entry["target"].as_str().unwrap_or("");
+                let mut source = staging.clone();
+                for part in target.split('/') {
+                    source.push(part);
+                }
+                let source_metadata = match fs::symlink_metadata(&source) {
+                    Ok(metadata) if metadata.file_type().is_file() => metadata,
+                    _ => {
+                        let _ = fs::remove_dir_all(&staging);
+                        return Err(format!("Java runtime link target for {relative} is missing or is not a regular file."));
+                    }
+                };
+                let _ = source_metadata;
+                let mut link_destination = staging.clone();
+                for part in relative.split('/') {
+                    link_destination.push(part);
+                }
+                if let Some(parent) = link_destination.parent() {
+                    if let Err(error) = fs::create_dir_all(parent) {
+                        let _ = fs::remove_dir_all(&staging);
+                        return Err(format!("Could not create Java runtime link directory: {error}"));
+                    }
+                }
+                if let Err(error) = fs::copy(&source, &link_destination) {
+                    let _ = fs::remove_dir_all(&staging);
+                    return Err(format!("Could not materialize Java runtime link {relative}: {error}"));
+                }
             }
             _ => {
                 let _ = fs::remove_dir_all(&staging);
                 return Err(format!("Mojang Java runtime contains an unsupported entry type at {relative}."));
             }
         }
-    }
-    if !java_found {
-        let _ = fs::remove_dir_all(&staging);
-        return Err("Mojang Java runtime manifest does not contain bin/java.exe.".into());
     }
     let staged_java = staging.join("bin").join("java.exe");
     let output = Command::new(&staged_java).arg("-version").output()
