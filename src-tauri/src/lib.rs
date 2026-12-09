@@ -2701,7 +2701,7 @@ async fn read_json_limited(
 
 #[cfg(test)]
 mod tests {
-    use super::{is_sha1, is_trusted_mojang_game_download_url, is_trusted_mojang_metadata_url, is_trusted_mojang_runtime_index_url, is_trusted_modrinth_download_url, native_directory_matches, parse_java_major, required_java_major, safe_mod_filename, safe_profile_id, safe_version, sha1_hex, validate_native_archive_entry, write_new_file};
+    use super::{is_sha1, is_trusted_mojang_game_download_url, is_trusted_mojang_metadata_url, is_trusted_mojang_runtime_index_url, is_trusted_modrinth_download_url, native_directory_matches, parse_java_major, replace_launch_placeholders, required_java_major, safe_mod_filename, safe_profile_id, safe_version, sha1_hex, split_legacy_minecraft_arguments, validate_native_archive_entry, write_new_file};
 
     #[test]
     fn resolves_library_rules_and_rejects_unsafe_paths() {
@@ -2884,6 +2884,32 @@ mod tests {
         for path in ["lwjgl.dll", "org/lwjgl/lwjgl.dll", "META-INF/INDEX.LIST", "native/"] {
             assert!(validate_native_archive_entry(path).is_ok(), "expected {path:?} to be accepted");
         }
+    }
+
+    #[test]
+    fn parses_legacy_minecraft_arguments_without_shell_expansion() {
+        let arguments = split_legacy_minecraft_arguments(r#"--username "${auth_player_name}" --version 1.8.9 --gameDir "C:\\Games\\Minecraft""#).unwrap();
+        assert_eq!(arguments, vec![
+            "--username",
+            "${auth_player_name}",
+            "--version",
+            "1.8.9",
+            "--gameDir",
+            "C:\\Games\\Minecraft"
+        ]);
+        assert!(split_legacy_minecraft_arguments(r#"--username "unterminated"#).is_err());
+    }
+
+    #[test]
+    fn replaces_only_known_minecraft_launch_placeholders() {
+        let replacements = std::collections::HashMap::from([
+            ("version_name".to_string(), "1.21.4".to_string()),
+            ("game_directory".to_string(), "C:\\Games\\.minecraft".to_string()),
+        ]);
+        assert_eq!(
+            replace_launch_placeholders("--version ${version_name} --gameDir ${game_directory} --username ${auth_player_name}", &replacements),
+            "--version 1.21.4 --gameDir C:\\Games\\.minecraft --username ${auth_player_name}"
+        );
     }
 
     #[test]
