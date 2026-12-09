@@ -29,14 +29,14 @@ public final class HyPeRClient implements ClientModInitializer {
 
     static {
         for (ModuleRegistry.Definition module : ModuleRegistry.all()) {
-            MODULES.put(module.name(), module.enabledByDefault());
+            MODULES.put(module.id(), module.enabledByDefault());
             if (module.hasHudWidget()) {
                 HUD_POSITIONS.put(module.name(), new int[]{8, 8 + HUD_POSITIONS.size() * 26});
             }
         }
     }
 
-    public static boolean isModuleEnabled(String name) { return MODULES.getOrDefault(name, false); }
+    public static boolean isModuleEnabled(String id) { return MODULES.getOrDefault(id, false); }
 
     public static void toggleModule(String name) {
         if (!MODULES.containsKey(name)) return;
@@ -169,7 +169,7 @@ public final class HyPeRClient implements ClientModInitializer {
                 if (client.currentScreen == null) client.setScreen(new HyPeRMenuScreen());
                 else if (client.currentScreen instanceof HyPeRMenuScreen) client.setScreen(null);
             }
-            if (client.player != null && isModuleEnabled("Auto Sprint")) {
+            if (client.player != null && isModuleEnabled("auto-sprint")) {
                 boolean shouldSprint = client.options.forwardKey.isPressed()
                     && !client.options.sneakKey.isPressed()
                     && !client.player.isUsingItem()
@@ -180,12 +180,12 @@ public final class HyPeRClient implements ClientModInitializer {
         HudRenderCallback.EVENT.register((context, tickCounter) -> {
             MinecraftClient client = MinecraftClient.getInstance();
             if (client.player == null || client.options.hudHidden) return;
-            if (isModuleEnabled("FPS Counter")) {
+            if (isModuleEnabled("fps-counter")) {
                 String value = "FPS: " + client.getCurrentFps();
                 context.drawTextWithShadow(client.textRenderer, value,
                     visibleHudX(client, "FPS Counter", value), visibleHudY(client, "FPS Counter"), 0xFFE9D9FF);
             }
-            if (isModuleEnabled("Ping")) {
+            if (isModuleEnabled("ping-display")) {
                 var network = client.getNetworkHandler();
                 var entry = network == null ? null : network.getPlayerListEntry(client.player.getUuid());
                 if (entry != null) {
@@ -194,13 +194,13 @@ public final class HyPeRClient implements ClientModInitializer {
                         visibleHudX(client, "Ping", value), visibleHudY(client, "Ping"), 0xFFE9D9FF);
                 }
             }
-            if (isModuleEnabled("Coordinates")) {
+            if (isModuleEnabled("coordinates")) {
                 var position = client.player.getBlockPos();
                 String value = "XYZ: " + position.getX() + " " + position.getY() + " " + position.getZ();
                 context.drawTextWithShadow(client.textRenderer, value,
                     visibleHudX(client, "Coordinates", value), visibleHudY(client, "Coordinates"), 0xFFE9D9FF);
             }
-            if (isModuleEnabled("Keystrokes")) {
+            if (isModuleEnabled("keystrokes")) {
                 String value = (client.options.forwardKey.isPressed() ? "W" : "w") + "  "
                     + (client.options.leftKey.isPressed() ? "A" : "a") + "  "
                     + (client.options.backKey.isPressed() ? "S" : "s") + "  "
