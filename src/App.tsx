@@ -23,7 +23,27 @@ export default function App() {
     try {
       const saved = window.localStorage.getItem("hyper-client-profiles-v1");
       const parsed = saved ? JSON.parse(saved) as GameProfile[] : null;
-      if (Array.isArray(parsed) && parsed.length && parsed.every(p => p && typeof p.id === "string" && typeof p.name === "string" && typeof p.version === "string" && Array.isArray(p.enabledMods) && typeof p.memoryMb === "number")) return parsed;
+      if (Array.isArray(parsed) && parsed.length) {
+        const ids = new Set<string>();
+        const names = new Set<string>();
+        const allowedMemory = new Set([2048, 3072, 4096, 6144, 8192]);
+        const normalized = parsed.slice(0, 50).filter((value): value is GameProfile => {
+          if (!value || typeof value !== "object") return false;
+          const p = value as Partial<GameProfile>;
+          if (typeof p.id !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$/.test(p.id)) return false;
+          if (typeof p.name !== "string" || !p.name.trim() || p.name.trim().length > 40) return false;
+          if (typeof p.version !== "string" || !/^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,38}[A-Za-z0-9])?$/.test(p.version) || p.version.includes("..")) return false;
+          if (!Array.isArray(p.enabledMods) || typeof p.memoryMb !== "number" || !allowedMemory.has(p.memoryMb)) return false;
+          const normalizedName = p.name.trim().toLowerCase();
+          if (ids.has(p.id) || names.has(normalizedName)) return false;
+          ids.add(p.id);
+          names.add(normalizedName);
+          p.name = p.name.trim();
+          p.enabledMods = p.enabledMods.filter((name): name is string => typeof name === "string" && mods.some(mod => mod.name === name));
+          return true;
+        });
+        if (normalized.length) return normalized;
+      }
     } catch { /* Recover with safe defaults if saved data is invalid. */ }
     return [
       { id: "default", name: "Default", version: "1.21.4", enabledMods: mods.filter(m => m.enabled).map(m => m.name), memoryMb: 4096 },
@@ -32,8 +52,10 @@ export default function App() {
     ];
   });
   const [selectedProfileId, setSelectedProfileId] = useState(() => {
-    try { return window.localStorage.getItem("hyper-client-selected-profile-v1") || "default"; }
-    catch { return "default"; }
+    try {
+      const saved = window.localStorage.getItem("hyper-client-selected-profile-v1") || "default";
+      return /^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$/.test(saved) ? saved : "default";
+    } catch { return "default"; }
   });
   const selectedProfile = profiles.find(p => p.id === selectedProfileId) ?? profiles[0];
   const [version, setVersion] = useState(selectedProfile?.version ?? "1.21.4");
@@ -150,10 +172,14 @@ function ProfileManager({profiles,setProfiles,selectedProfileId,onSelect,version
   const create = () => {
     const name = newName.trim();
     if (!name) { onNotice("Enter a name for the new profile."); return; }
+    if (name.length > 40) { onNotice("Profile names must be 40 characters or fewer."); return; }
+    if (profiles.length >= 50) { onNotice("A maximum of 50 profiles is supported."); return; }
     if (profiles.some(p => p.name.toLowerCase() === name.toLowerCase())) { onNotice("A profile with that name already exists."); return; }
-    const id = "custom-" + Date.now().toString(36);
-    setProfiles(current => [...current,{id,name,version:selected?.version ?? "1.21.4",enabledMods:[...(selected?.enabledMods ?? [])],memoryMb:selected?.memoryMb ?? 4096}]);
-    onSelect(id,{id,name,version:selected?.version ?? "1.21.4",enabledMods:[...(selected?.enabledMods ?? [])],memoryMb:selected?.memoryMb ?? 4096});
+    let id = "custom-" + Date.now().toString(36);
+    while (profiles.some(p => p.id === id)) id += "-x";
+    const created: GameProfile = {id,name,version:selected?.version ?? "1.21.4",enabledMods:[...(selected?.enabledMods ?? [])],memoryMb:selected?.memoryMb ?? 4096};
+    setProfiles(current => [...current,created]);
+    onSelect(id,created);
     setNewName("");
     onNotice("Created and saved the " + name + " profile.");
   };
@@ -185,7 +211,7 @@ function ProfileManager({profiles,setProfiles,selectedProfileId,onSelect,version
       <div className="mod-row"><div className="mod-copy"><b>Selected client mods</b><span>Profile-specific selections; file isolation is a later milestone</span></div><span className="tag">{selected.enabledMods.length} selected</span></div>
       {mods.map(m => <div className="mod-row" key={m.name}><div className="mod-copy"><b>{m.name}</b><span>{m.desc}</span></div><button className={selected.enabledMods.includes(m.name) ? "toggle on" : "toggle"} aria-label={"Toggle " + m.name} onClick={() => update(selected.id,{enabledMods:selected.enabledMods.includes(m.name) ? selected.enabledMods.filter(x => x !== m.name) : [...selected.enabledMods,m.name]})}><i/></button></div>)}
     </div>
-    <div className="mod-row"><input aria-label="New profile name" placeholder="New profile name" value={newName} onChange={e => setNewName(e.target.value)}/><button className="primary-small" onClick={create}><Plus size={16}/> Create profile</button></div>
+    <div className="mod-row"><input aria-label="New profile name" placeholder="New profile name" maxLength={40} value={newName} onChange={e => setNewName(e.target.value)}/><button className="primary-small" disabled={profiles.length >= 50} onClick={create}><Plus size={16}/> Create profile</button></div>
     <div className="placeholder-note"><ShieldCheck size={16}/> Each profile now has a separate game directory for its Minecraft files and installed mods. The selected-mod switches are still preferences, not an automatic mod enable/disable manager. The RAM value is saved but is not yet connected to game launching.</div>
   </div>;
 }
