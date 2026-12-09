@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import ServerManager from "./ServerManager";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Activity, Box, ChevronDown, CircleHelp, Download, Gamepad2, Gauge, Globe2, LayoutDashboard, Minus, Newspaper, Play, Plus, Search, Settings, ShieldCheck, SlidersHorizontal, Sparkles, Square, UserRound, Wifi, X, ScrollText } from "lucide-react";
+import { Activity, Box, ChevronDown, CircleHelp, Download, Gamepad2, Gauge, Globe2, LayoutDashboard, Minus, Newspaper, Plus, Search, Settings, ShieldCheck, SlidersHorizontal, Sparkles, Square, UserRound, Wifi, X, ScrollText } from "lucide-react";
 
 type Page = "Home" | "Mods" | "Modpacks" | "Servers" | "Profiles" | "Settings" | "Credits";
 const nav: { name: Page; icon: typeof LayoutDashboard }[] = [
