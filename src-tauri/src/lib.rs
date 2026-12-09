@@ -15,6 +15,7 @@ pub fn run() {
             download_minecraft_libraries,
             download_minecraft_assets,
             extract_minecraft_natives,
+            ensure_java_runtime,
             install_vanilla_client,
             search_modrinth_mods,
             install_modrinth_mod,
@@ -762,6 +763,282 @@ try {
         return Err(format!("Could not finalize native libraries; existing game files were preserved: {error}"));
     }
     Ok(format!("Extracted {native_count} verified native archives to {}", destination.display()))
+}
+
+
+fn is_trusted_mojang_runtime_index_url(value: &str) -> bool {
+    reqwest::Url::parse(value).is_ok_and(|url| {
+        url.scheme() == "https"
+            && url.host_str() == Some("launchermeta.mojang.com")
+            && url.port_or_known_default() == Some(443)
+            && url.username().is_empty()
+            && url.password().is_none()
+    })
+}
+
+fn mojang_runtime_platform_key() -> Result<&'static str, String> {
+    if env::consts::OS != "windows" {
+        return Err("Mojang managed Java runtime provisioning is currently available for Windows only.".into());
+    }
+    match env::consts::ARCH {
+        "x86_64" => Ok("windows-x64"),
+        "x86" | "i686" => Ok("windows-x86"),
+        "aarch64" => Ok("windows-arm64"),
+        other => Err(format!("Unsupported Windows Java runtime architecture: {other}")),
+    }
+}
+
+async fn download_verified_runtime_file(
+    client: &reqwest::Client,
+    root: &std::path::Path,
+    relative: &str,
+    url: &str,
+    hash: &str,
+    size: u64,
+) -> Result<(), String> {
+    validate_library_path(relative)?;
+    if !is_trusted_mojang_game_download_url(url) || !is_sha1(hash)
+        || size == 0 || size > 256 * 1024 * 1024
+    {
+        return Err(format!("Java runtime file {relative} has unsafe URL, checksum, or size metadata."));
+    }
+    let mut destination = root.to_path_buf();
+    let parts: Vec<&str> = relative.split('/').collect();
+    for part in &parts[..parts.len() - 1] {
+        destination.push(part);
+        ensure_real_directory(&destination)?;
+    }
+    destination.push(parts[parts.len() - 1]);
+    let mut response = client.get(url).send().await
+        .map_err(|error| format!("Could not download Java runtime file {relative}: {error}"))?
+        .error_for_status()
+        .map_err(|error| format!("Java runtime download failed for {relative}: {error}"))?;
+    if !is_trusted_mojang_game_download_url(response.url().as_str()) {
+        return Err(format!("Java runtime file {relative} redirected to an unapproved origin."));
+    }
+    if response.content_length().is_some_and(|actual| actual != size) {
+        return Err(format!("Java runtime file {relative} response size does not match Mojang metadata."));
+    }
+    let mut bytes = Vec::with_capacity(size.min(16 * 1024 * 1024) as usize);
+    while let Some(chunk) = response.chunk().await
+        .map_err(|error| format!("Could not read Java runtime file {relative}: {error}"))?
+    {
+        if bytes.len().saturating_add(chunk.len()) as u64 > size {
+            return Err(format!("Java runtime file {relative} exceeded its declared size."));
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    if bytes.len() as u64 != size || !sha1_hex(&bytes).eq_ignore_ascii_case(hash) {
+        return Err(format!("Java runtime file {relative} failed size or SHA-1 verification."));
+    }
+    write_new_file(&destination, &bytes)
+}
+
+#[tauri::command]
+async fn ensure_java_runtime(version_id: String) -> Result<Value, String> {
+    if !safe_version(&version_id) {
+        return Err("Invalid Minecraft version identifier.".into());
+    }
+    if !cfg!(windows) {
+        return Err("Managed Mojang Java runtime installation is currently supported on Windows only.".into());
+    }
+
+    let version_metadata = fetch_minecraft_version_details(version_id.clone()).await?;
+    let required_major = version_metadata["javaVersion"]["majorVersion"].as_u64()
+        .and_then(|value| u32::try_from(value).ok())
+        .unwrap_or_else(|| required_java_major(&version_id));
+    let component = version_metadata["javaVersion"]["component"].as_str()
+        .unwrap_or(if required_major <= 8 { "jre-legacy" } else if required_major <= 17 { "java-runtime-gamma" } else { "java-runtime-delta" });
+    if !safe_version(component) {
+        return Err("Minecraft metadata contains an unsafe Java runtime component.".into());
+    }
+
+    if let Ok(system_java) = detect_java() {
+        if system_java["major"].as_u64().is_some_and(|major| major >= required_major as u64) {
+            return Ok(serde_json::json!({
+                "managed": false,
+                "major": required_major,
+                "java_path": system_java["path"],
+                "message": format!("Compatible system Java {} detected; using {}", required_major, system_java["path"].as_str().unwrap_or("the detected Java executable"))
+            }));
+        }
+    }
+
+    let platform = mojang_runtime_platform_key()?;
+    const RUNTIME_INDEX_URL: &str = "https://launchermeta.mojang.com/v1/products/java-runtime/2ec0cc96c44e5a76b9c8b7c39df7210883d12871/all.json";
+    let client = http_client()?;
+    let index_response = client.get(RUNTIME_INDEX_URL).send().await
+        .map_err(|error| format!("Could not reach Mojang Java runtime index: {error}"))?
+        .error_for_status()
+        .map_err(|error| format!("Mojang Java runtime index request failed: {error}"))?;
+    if !is_trusted_mojang_runtime_index_url(index_response.url().as_str()) {
+        return Err("Mojang Java runtime index redirected to an unapproved origin.".into());
+    }
+    let runtime_index = read_json_limited(index_response, 8 * 1024 * 1024, "Mojang Java runtime index").await?;
+    let releases = runtime_index[platform][component].as_array()
+        .ok_or_else(|| format!("Mojang has no {component} runtime list for {platform}."))?;
+    let release = releases.iter().find(|entry| entry["availability"]["progress"].as_u64() == Some(100))
+        .or_else(|| releases.first())
+        .ok_or_else(|| format!("Mojang has no available {component} runtime for {platform}."))?;
+    let manifest_info = &release["manifest"];
+    let manifest_url = manifest_info["url"].as_str().ok_or("Mojang runtime entry has no manifest URL.")?;
+    let manifest_hash = manifest_info["sha1"].as_str().ok_or("Mojang runtime entry has no manifest SHA-1.")?;
+    let manifest_size = manifest_info["size"].as_u64().ok_or("Mojang runtime entry has no manifest size.")?;
+    if !is_trusted_mojang_metadata_url(manifest_url) || !is_sha1(manifest_hash)
+        || manifest_size == 0 || manifest_size > 32 * 1024 * 1024
+    {
+        return Err("Mojang Java runtime manifest metadata failed URL, checksum, or size validation.".into());
+    }
+    let mut manifest_response = client.get(manifest_url).send().await
+        .map_err(|error| format!("Could not download Java runtime manifest: {error}"))?
+        .error_for_status()
+        .map_err(|error| format!("Java runtime manifest request failed: {error}"))?;
+    if !is_trusted_mojang_metadata_url(manifest_response.url().as_str()) {
+        return Err("Java runtime manifest redirected to an unapproved origin.".into());
+    }
+    if manifest_response.content_length().is_some_and(|size| size != manifest_size) {
+        return Err("Java runtime manifest response size does not match Mojang metadata.".into());
+    }
+    let mut manifest_bytes = Vec::with_capacity(manifest_size as usize);
+    while let Some(chunk) = manifest_response.chunk().await
+        .map_err(|error| format!("Could not read Java runtime manifest: {error}"))?
+    {
+        if manifest_bytes.len().saturating_add(chunk.len()) as u64 > manifest_size {
+            return Err("Java runtime manifest exceeded its declared size.".into());
+        }
+        manifest_bytes.extend_from_slice(&chunk);
+    }
+    if manifest_bytes.len() as u64 != manifest_size || !sha1_hex(&manifest_bytes).eq_ignore_ascii_case(manifest_hash) {
+        return Err("Java runtime manifest failed size or SHA-1 verification.".into());
+    }
+    let manifest: Value = serde_json::from_slice(&manifest_bytes)
+        .map_err(|error| format!("Java runtime manifest contains invalid JSON: {error}"))?;
+    let files = manifest["files"].as_object()
+        .ok_or("Java runtime manifest does not contain a file map.")?;
+    if files.is_empty() || files.len() > 20_000 {
+        return Err("Java runtime manifest contains an invalid number of entries.".into());
+    }
+
+    let runtime_version = release["version"]["name"].as_str()
+        .filter(|value| safe_version(value))
+        .ok_or("Mojang Java runtime entry has an invalid version name.")?;
+    let game_dir = PathBuf::from(get_game_directory()?);
+    ensure_real_directory(&game_dir)?;
+    let runtime_root = game_dir.join("runtime");
+    ensure_real_directory(&runtime_root)?;
+    let component_dir = runtime_root.join(component);
+    ensure_real_directory(&component_dir)?;
+    let platform_dir = component_dir.join(platform);
+    ensure_real_directory(&platform_dir)?;
+    let destination = platform_dir.join(runtime_version);
+    match fs::symlink_metadata(&destination) {
+        Ok(metadata) if metadata.file_type().is_dir() => {
+            let java = destination.join("bin").join("java.exe");
+            let java_metadata = fs::symlink_metadata(&java)
+                .map_err(|_| format!("Existing Mojang Java runtime {} is incomplete; it was preserved.", destination.display()))?;
+            if !java_metadata.file_type().is_file() {
+                return Err("Existing Java runtime executable is not a regular file; it was preserved.".into());
+            }
+            let output = Command::new(&java).arg("-version").output()
+                .map_err(|error| format!("Existing managed Java runtime could not be started: {error}"))?;
+            let text = String::from_utf8_lossy(&output.stderr).to_string() + &String::from_utf8_lossy(&output.stdout);
+            let actual_major = parse_java_major(&text).ok_or("Existing managed Java runtime version could not be determined.")?;
+            if !output.status.success() || actual_major != required_major {
+                return Err("Existing managed Java runtime has an unexpected version; it was preserved.".into());
+            }
+            return Ok(serde_json::json!({
+                "managed": true,
+                "major": actual_major,
+                "java_path": java.to_string_lossy(),
+                "message": format!("Mojang Java {actual_major} runtime is already installed and verified.")
+            }));
+        }
+        Ok(_) => return Err("Managed Java runtime destination is not a real directory; it was preserved.".into()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(format!("Could not inspect managed Java runtime: {error}")),
+    }
+
+    let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
+    let staging = platform_dir.join(format!(".hyper-runtime-{}-{nonce}", std::process::id()));
+    fs::create_dir(&staging)
+        .map_err(|error| format!("Could not create Java runtime staging directory: {error}"))?;
+    let mut total_size = 0u64;
+    let mut java_found = false;
+
+    for (relative, entry) in files {
+        if !validate_library_path(relative).is_ok() {
+            let _ = fs::remove_dir_all(&staging);
+            return Err(format!("Mojang runtime manifest contains an unsafe path: {relative}"));
+        }
+        match entry["type"].as_str() {
+            Some("directory") => {
+                let mut directory = staging.clone();
+                for part in relative.split('/') {
+                    directory.push(part);
+                    if let Err(error) = ensure_real_directory(&directory) {
+                        let _ = fs::remove_dir_all(&staging);
+                        return Err(error);
+                    }
+                }
+            }
+            Some("file") => {
+                let download = &entry["downloads"]["raw"];
+                let url = download["url"].as_str().ok_or_else(|| format!("Java runtime file {relative} has no raw download URL."))?;
+                let hash = download["sha1"].as_str().ok_or_else(|| format!("Java runtime file {relative} has no SHA-1 checksum."))?;
+                let size = download["size"].as_u64().ok_or_else(|| format!("Java runtime file {relative} has no valid size."))?;
+                total_size = total_size.checked_add(size).ok_or("Java runtime size total overflowed.")?;
+                if total_size > 2 * 1024 * 1024 * 1024 {
+                    let _ = fs::remove_dir_all(&staging);
+                    return Err("Mojang Java runtime exceeds the 2 GB installation safety limit.".into());
+                }
+                if relative.eq_ignore_ascii_case("bin/java.exe") {
+                    java_found = true;
+                }
+                if let Err(error) = download_verified_runtime_file(&client, &staging, relative, url, hash, size).await {
+                    let _ = fs::remove_dir_all(&staging);
+                    return Err(error);
+                }
+            }
+            Some("link") => {
+                let _ = fs::remove_dir_all(&staging);
+                return Err(format!("Mojang Java runtime contains an unsupported symbolic link entry: {relative}."));
+            }
+            _ => {
+                let _ = fs::remove_dir_all(&staging);
+                return Err(format!("Mojang Java runtime contains an unsupported entry type at {relative}."));
+            }
+        }
+    }
+    if !java_found {
+        let _ = fs::remove_dir_all(&staging);
+        return Err("Mojang Java runtime manifest does not contain bin/java.exe.".into());
+    }
+    let staged_java = staging.join("bin").join("java.exe");
+    let output = Command::new(&staged_java).arg("-version").output()
+        .map_err(|error| {
+            let _ = fs::remove_dir_all(&staging);
+            format!("Downloaded Mojang Java runtime could not be started: {error}")
+        })?;
+    let text = String::from_utf8_lossy(&output.stderr).to_string() + &String::from_utf8_lossy(&output.stdout);
+    let actual_major = parse_java_major(&text).ok_or_else(|| {
+        let _ = fs::remove_dir_all(&staging);
+        "Downloaded Mojang Java runtime version could not be determined.".to_string()
+    })?;
+    if !output.status.success() || actual_major != required_major {
+        let _ = fs::remove_dir_all(&staging);
+        return Err(format!("Downloaded Mojang Java runtime is Java {actual_major}, but Minecraft requires Java {required_major}."));
+    }
+    if let Err(error) = fs::rename(&staging, &destination) {
+        let _ = fs::remove_dir_all(&staging);
+        return Err(format!("Could not finalize managed Java runtime; existing files were preserved: {error}"));
+    }
+    let java = destination.join("bin").join("java.exe");
+    Ok(serde_json::json!({
+        "managed": true,
+        "major": actual_major,
+        "java_path": java.to_string_lossy(),
+        "message": format!("Installed and verified Mojang Java {actual_major} runtime to {}", java.display())
+    }))
 }
 
 #[tauri::command]
