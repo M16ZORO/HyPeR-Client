@@ -4,3 +4,5 @@
 
 .topbar{user-select:none}.window-controls{display:flex;align-items:center;gap:3px;margin-left:4px;padding-left:9px;border-left:1px solid #30233e}.window-control{width:29px;height:29px;display:grid;place-items:center;border:0;border-radius:6px;background:transparent;color:#9b90a9;padding:0}.window-control:hover{background:#2b2038;color:#f5f2ff}.window-control.close:hover{background:#c43d55;color:#fff}
 .profile-menu{right:108px}
+
+.mod-row input{width:min(230px,34%);min-width:120px;padding:9px 10px;border:1px solid #392b49;border-radius:6px;background:#100c19;color:#eee;font-size:10px;outline:none}.mod-row input:focus{border-color:#9b5cff}.mod-row input::placeholder{color:#70647c}
