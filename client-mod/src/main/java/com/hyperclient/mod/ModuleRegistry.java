@@ -24,4 +24,8 @@ public final class ModuleRegistry {
 
     private ModuleRegistry() {}
     public static List<Definition> all() { return MODULES; }
+
+    public static Definition findById(String id) {
+        return MODULES.stream().filter(module -> module.id().equals(id)).findFirst().orElse(null);
+    }
 }
