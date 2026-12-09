@@ -101,7 +101,7 @@ Hosted CI can validate builds and automated checks, but cannot fully prove GPU b
 
 ## Current repository status (honest baseline)
 
-The repository contains a Tauri/React launcher foundation and one Fabric client-mod implementation targeting Minecraft 1.21.4. The modern mod now has a registry-backed module center, live search, category filters, clickable module toggles, and a HUD for keystrokes, FPS, and coordinates. Module/HUD settings persist in the existing configuration file, with migration support for the original flat HUD-position format. The workflow still builds the 1.21.4 Fabric mod only.
+The repository contains a Tauri/React launcher foundation and one Fabric client-mod implementation targeting Minecraft 1.21.4. The modern mod now has a registry-backed module center, live search, category filters, clickable module toggles, Auto Sprint, and a HUD for keystrokes, FPS, coordinates, and multiplayer ping. Module/HUD settings persist in the existing configuration file, with migration support for the original flat HUD-position format. The workflow still builds the 1.21.4 Fabric mod only; no legacy adapter is implemented yet.
 
 The repository does **not** yet contain the complete all-in-one feature set described above, a working end-to-end authenticated Minecraft launch pipeline, or a verified 1.8.9 adapter. Do not advertise universal compatibility or feature parity until those pieces are implemented and tested.
 
