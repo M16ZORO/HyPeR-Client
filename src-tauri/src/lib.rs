@@ -279,7 +279,7 @@ fn safe_server_address(value: &str) -> bool {
     if value.is_empty() || value.len() > 255
         || value.chars().any(|c| c.is_control() || c.is_whitespace())
         || value.contains("://")
-        || value.chars().any(|c| matches!(c, '/' | '\\\\' | '@' | '?' | '#'))
+        || value.chars().any(|c| matches!(c, '/' | '\\' | '@' | '?' | '#'))
     {
         return false;
     }
