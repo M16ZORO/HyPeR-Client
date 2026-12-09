@@ -1,6 +1,6 @@
 # HyPeR Client
 
-[![Beta](https://img.shields.io/badge/status-BETA-orange)](#beta-status)
+[![Beta](https://img.shields.io/badge/status-BETA-orange)](#beta-status) [![Development progress](https://img.shields.io/badge/development%20progress-65%25-blue)](#development-progress)
 
 A Windows-first, general-purpose Minecraft: Java Edition launcher with an original dark purple/black interface and a strong PvP focus. HyPeR Client is designed for competitive players without leaving out Survival, SMP, and other playstyles.
 
@@ -21,6 +21,10 @@ HyPeR Client is **not a PvP-only launcher**. The goal is one launcher for the wi
 These are product goals, not a claim that every profile feature is already implemented. See the status and remaining work below for what is currently available.
 
 ## Current development status
+
+### Development progress
+
+**Estimated overall development progress: 65% complete toward the planned full build (approximately 35% remaining).** This is a maintainer-facing development estimate, not a measured test-coverage score or a claim that the launcher is release-ready. The remaining work includes official Microsoft/Minecraft authentication, complete game installation and launching, isolated profiles, remaining launcher features, and end-to-end Windows testing. This percentage will be revised as those features are implemented and verified.
 
 An early-access Windows NSIS installer has been produced by CI. This is a **beta development build**, not a finished public release. A successful CI run proves only the checks and packaging steps that actually ran; the installer still needs an installation and gameplay test on a Windows PC.
 
