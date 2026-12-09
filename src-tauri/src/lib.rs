@@ -444,9 +444,10 @@ mod tests {
 
     #[test]
     fn rejects_unsafe_profile_identifiers() {
-        for value in ["", "../outside", "profile/name", "profile\\\\name", "two words", ".hidden", "x".repeat(49).as_str()] {
+        for value in ["", "../outside", "profile/name", "profile\\\\name", "two words", ".hidden"] {
             assert!(!safe_profile_id(value), "expected {value:?} to be rejected");
         }
+        assert!(!safe_profile_id(&"x".repeat(49)));
     }
 
     #[test]
