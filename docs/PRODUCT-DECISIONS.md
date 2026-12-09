@@ -32,7 +32,7 @@ The repository is an early beta. The decisions above are the target behavior, no
 - **Website and GitHub Releases:** GitHub CI packaging exists; a public website and polished release/update flow remain to be built.
 - **Branding:** the current interface uses a dark purple/black direction; final pixelated lightning branding and production assets remain to be integrated.
 - **Java:** Java detection exists; automatic compatible runtime provisioning/management is not complete.
-- **Profiles:** the chosen architecture is one shared Minecraft game directory with separate profile settings. The current per-profile game-directory code is transitional and must be migrated before claiming this decision is implemented. Mod enablement must be profile-specific in settings and must not rename or move shared JAR files in a way that changes every profile.
+- **Profiles:** the backend now resolves profiles to the shared standard Minecraft game directory. Installed mod JARs are shared, while each profile's enabled/disabled selection is stored separately under the HyPeR Client application-data directory; changing a selection does not rename, move, or delete a shared JAR. The launcher does not yet have a Minecraft launch engine, so saved mod selections are not yet applied to a running game. Version and memory preferences also still need to be connected to launch configuration.
 - **Servers:** persistent server management is not yet implemented.
 - **Languages:** localization infrastructure and translations are not yet implemented.
 
