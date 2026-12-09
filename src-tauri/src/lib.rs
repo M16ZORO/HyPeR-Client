@@ -291,6 +291,12 @@ fn safe_server_address(value: &str) -> bool {
             .is_some_and(|port| valid_server_port(port));
     }
 
+    // Accept a bare IPv6 address (for example, ::1) before parsing host:port.
+    // IPv6 addresses with an explicit port must use brackets, such as [::1]:25565.
+    if value.parse::<Ipv6Addr>().is_ok() {
+        return true;
+    }
+
     if let Some((host, port)) = value.split_once(':') {
         if !host.contains(':') {
             return valid_server_host(host) && valid_server_port(port);
