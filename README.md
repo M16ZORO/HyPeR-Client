@@ -2,7 +2,7 @@
 
 [![Beta](https://img.shields.io/badge/status-BETA-orange)](#beta-status) [![Development progress](https://img.shields.io/badge/development%20progress-65%25-blue)](#development-progress)
 
-A Windows-first, general-purpose Minecraft: Java Edition launcher with an original dark purple/black interface and a strong PvP focus. HyPeR Client is designed for competitive players without leaving out Survival, SMP, and other playstyles.
+A Windows-first, multilingual, general-purpose Minecraft: Java Edition launcher with a black and neon-purple pixelated identity, supporting every playstyle. HyPeR Client is designed for competitive players without leaving out Survival, SMP, and other playstyles.
 
 ## Beta status
 
@@ -12,7 +12,19 @@ HyPeR Client is not a finished or stable release. Features described as implemen
 
 ## Product direction
 
-HyPeR Client is **not a PvP-only launcher**. The goal is one launcher for the wider Minecraft Java community, with extra attention to competitive PvP performance and customization. The planned experience includes distinct playstyle profiles for:
+HyPeR Client targets the wider Minecraft Java community: PvP, Survival, SMP, creative building, modded play, and custom playstyles. The maintainer's selected product requirements are:
+
+- Official Microsoft authentication with support for multiple accounts.
+- Both automatic and manual mod management.
+- Shared Minecraft game files with separate per-profile settings.
+- Automatic Java detection and runtime management.
+- Updates downloaded automatically but installed only after user confirmation.
+- No telemetry or tracking.
+- Multiple interface languages.
+- Built-in server management.
+- Website and GitHub Releases distribution.
+
+These are product requirements, not a claim that every item is already implemented. The planned experience includes distinct playstyle profiles for:
 
 - **PvP:** a focused setup for competitive play, configurable HUD elements, and performance-oriented options.
 - **Survival and SMP:** a convenient setup for long-running worlds, communities, and multiplayer servers.
@@ -78,4 +90,4 @@ Contribution instructions and both contact details are in [CONTRIBUTING.md](CONT
 
 ## Licensing
 
-A top-level project license has not yet been selected, so do not assume the project source is licensed for reuse until the maintainer adds a `LICENSE` file. The maintainer must choose the project's license before a stable public release. Before incorporating third-party launcher code, each dependency and source component will be reviewed for license compatibility. Any GPL-derived component will retain its required notices and corresponding source obligations. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+The project source is licensed under the [Apache License, Version 2.0](LICENSE). Third-party dependencies, bundled mods, assets, and services remain subject to their own licenses and terms; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The Apache license does not grant permission to use project trademarks or branding.
