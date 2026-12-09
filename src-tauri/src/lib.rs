@@ -16,6 +16,7 @@ pub fn run() {
             download_minecraft_assets,
             extract_minecraft_natives,
             ensure_java_runtime,
+            prepare_minecraft_version,
             install_vanilla_client,
             search_modrinth_mods,
             install_modrinth_mod,
@@ -1256,6 +1257,30 @@ async fn ensure_java_runtime(version_id: String) -> Result<Value, String> {
         "major": actual_major,
         "java_path": java.to_string_lossy(),
         "message": format!("Installed and verified Mojang Java {actual_major} runtime to {}", java.display())
+    }))
+}
+
+
+#[tauri::command]
+async fn prepare_minecraft_version(version_id: String) -> Result<Value, String> {
+    if !safe_version(&version_id) {
+        return Err("Invalid Minecraft version identifier.".into());
+    }
+    let client_result = install_vanilla_client(version_id.clone()).await?;
+    let library_result = download_minecraft_libraries(version_id.clone()).await?;
+    let asset_result = download_minecraft_assets(version_id.clone()).await?;
+    let native_result = extract_minecraft_natives(version_id.clone()).await?;
+    let java_result = ensure_java_runtime(version_id.clone()).await?;
+    Ok(serde_json::json!({
+        "version": version_id,
+        "client": client_result,
+        "libraries": library_result,
+        "assets": asset_result,
+        "natives": native_result,
+        "java": java_result,
+        "ready_to_authenticate": true,
+        "ready_to_launch": false,
+        "message": "Minecraft game files and a compatible Java runtime are prepared. Official Microsoft sign-in and the authenticated launch process are still required before Play can be enabled."
     }))
 }
 
