@@ -196,13 +196,16 @@ function SetupPage({version,profileId,onNotice}:{version:string;profileId:string
   const [busy,setBusy] = useState(false);
   const [fabric,setFabric] = useState("Not installed");
   useEffect(() => {
+    let active = true;
     invoke<{available:boolean;version:string;major:number}>("detect_java")
-      .then(v => setJava(v.version + " (Java " + v.major + ")"))
-      .catch(e => setJava(String(e)));
+      .then(v => { if (active) setJava(v.version + " (Java " + v.major + ")"); })
+      .catch(e => { if (active) setJava(String(e)); });
+    setGameDir("Loading profile directory...");
     invoke<string>("get_profile_game_directory", {profileId})
-      .then(setGameDir)
-      .catch(e => setGameDir(String(e)));
-  }, []);
+      .then(path => { if (active) setGameDir(path); })
+      .catch(e => { if (active) setGameDir(String(e)); });
+    return () => { active = false; };
+  }, [profileId]);
   const install = async () => {
     setBusy(true);
     try {
