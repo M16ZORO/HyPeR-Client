@@ -1,6 +1,6 @@
 # HyPeR Client
 
-[![Beta](https://img.shields.io/badge/status-BETA-orange)](#beta-status) [![Development progress](https://img.shields.io/badge/development%20progress-65%25-blue)](#development-progress)
+[![Beta](https://img.shields.io/badge/status-BETA-orange)](#beta-status) [![Development progress](https://img.shields.io/badge/development%20progress-32%25-blue)](#development-progress)
 
 **ONE LAUNCHER. EVERY PLAYSTYLE.** HyPeR Client is a Windows-first, all-in-one Minecraft: Java Edition client project with a black and neon-purple pixelated identity. The goal is to combine the launcher, in-game client menu, HUD, mod management, performance tools, profiles, and multiplayer conveniences into one integrated experience.
 
@@ -55,7 +55,7 @@ These are accepted product requirements, not proof that every feature is complet
 
 ### Development progress
 
-**Estimated overall development progress: 65% complete toward the planned full build (approximately 35% remaining).** This is a maintainer-facing development estimate, not a measured test-coverage score or a claim that the launcher is release-ready. The remaining work includes official Microsoft/Minecraft authentication, complete game installation and launching, applying profile-specific mod selections at launch, the all-in-one in-game module framework, broad version/loader compatibility, remaining launcher features, and end-to-end Windows testing. This percentage will be revised as features are implemented and verified.
+**Estimated overall development progress: 32% complete toward the planned full build (approximately 68% remaining).** This is a maintainer-facing development estimate, not a measured test-coverage score or a claim that the launcher is release-ready. The remaining work includes official Microsoft/Minecraft authentication, complete game installation and launching, applying profile-specific mod selections at launch, the all-in-one in-game module framework, broad version/loader compatibility, remaining launcher features, and end-to-end Windows testing. This percentage will be revised as features are implemented and verified.
 
 An early-access Windows NSIS installer has been produced by CI. This is a **beta development build**, not a finished public release. A successful CI run proves only the checks and packaging steps that actually ran; the installer still needs an installation and gameplay test on a Windows PC.
 
@@ -75,10 +75,10 @@ An early-access Windows NSIS installer has been produced by CI. This is a **beta
 - Full Minecraft version installation: client, libraries, assets, natives, and compatible Java runtime provisioning.
 - Launching Minecraft with authenticated game arguments and monitoring its process.
 - Shared Minecraft game files with separate per-profile settings. Version and memory preferences are saved in the UI; per-profile mod selections are stored separately by the backend, but the not-yet-implemented launch engine does not apply them to a game process yet.
-- Expanded in-game module framework, typed module settings, keybind customization, full HUD editor controls, and the planned PvP/Survival/SMP feature set. The searchable categorized menu and initial registry foundation are now implemented, and five modules currently have defined behavior: Keystrokes, FPS Counter, Coordinates, Auto Sprint, and Ping.
+- Expanded in-game module framework, typed module settings, keybind customization, full HUD editor controls, and the planned PvP/Survival/SMP feature set. The searchable categorized menu and initial registry foundation are implemented, and five modules currently have defined behavior: Keystrokes, FPS Counter, Coordinates, Auto Sprint, and Ping. A local persistent server manager now supports validated add/list/remove operations.
 - Verified compatibility adapters and CI coverage for 1.8.9, intermediate versions, and the latest stable release.
 - Dependency-aware Modrinth installation and modpack import/export.
-- Persistent server management, skin preview, and broader in-game module settings.
+- Direct server joining, skin preview, and broader in-game module settings.
 - End-to-end install, launch, gameplay, update, and uninstall testing on Windows 10 and 11.
 
 ## Build and validation
