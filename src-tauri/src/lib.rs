@@ -1326,7 +1326,7 @@ mod tests {
 
 fn selected_native_classifier(library: &Value, platform: &MinecraftPlatform) -> Result<Option<String>, String> {
     let Some(template) = library["natives"][&platform.os].as_str() else { return Ok(None); };
-    let classifier = template.replace("\${arch}", &platform.arch);
+    let classifier = template.replace("${arch}", &platform.arch);
     if classifier.is_empty() || classifier.contains('/') || classifier.contains('\\') {
         return Err("Minecraft metadata contains an invalid native classifier.".into());
     }
