@@ -12,6 +12,7 @@ pub fn run() {
             fetch_minecraft_manifest,
             fetch_minecraft_version_details,
             resolve_minecraft_libraries,
+            download_minecraft_libraries,
             install_vanilla_client,
             search_modrinth_mods,
             install_modrinth_mod,
@@ -164,6 +165,155 @@ async fn resolve_minecraft_libraries(version_id: String) -> Result<Value, String
         "library_count": resolved.len(),
         "skipped_library_count": skipped,
         "libraries": resolved
+    }))
+}
+
+
+#[tauri::command]
+async fn download_minecraft_libraries(version_id: String) -> Result<Value, String> {
+    if !safe_version(&version_id) {
+        return Err("Invalid Minecraft version identifier.".into());
+    }
+
+    let resolved = resolve_minecraft_libraries(version_id.clone()).await?;
+    let artifacts = resolved["libraries"].as_array()
+        .ok_or("Resolved Minecraft library list is invalid.")?;
+    if artifacts.len() > 2000 {
+        return Err("Minecraft metadata contains too many library artifacts.".into());
+    }
+
+    let game_dir = PathBuf::from(get_game_directory()?);
+    ensure_real_directory(&game_dir)?;
+    let libraries_root = game_dir.join("libraries");
+    ensure_real_directory(&libraries_root)?;
+    let client = http_client()?;
+    let mut installed = 0usize;
+    let mut already_valid = 0usize;
+    let mut legacy_unverified = 0usize;
+    let mut seen = std::collections::HashMap::<String, (String, String)>::new();
+
+    for artifact in artifacts {
+        let relative = artifact["path"].as_str()
+            .ok_or("A resolved library artifact has no destination path.")?;
+        validate_library_path(relative)?;
+        let url = artifact["url"].as_str()
+            .ok_or("A resolved library artifact has no download URL.")?;
+        if !is_trusted_minecraft_library_url(url) {
+            return Err("A resolved library uses an unapproved download origin.".into());
+        }
+        let expected_sha1 = artifact["sha1"].as_str();
+        if let Some(hash) = expected_sha1 {
+            if !is_sha1(hash) {
+                return Err(format!("Library {} has invalid SHA-1 metadata.", artifact["name"].as_str().unwrap_or("unknown")));
+            }
+        } else {
+            legacy_unverified += 1;
+        }
+        let expected_size = artifact["size"].as_u64();
+        if artifact["size"].is_number() && expected_size.is_none() {
+            return Err("A library artifact has an invalid declared size.".into());
+        }
+        if expected_size == Some(0) || expected_size.is_some_and(|size| size > 256 * 1024 * 1024) {
+            return Err("A library artifact has an invalid or excessive declared size.".into());
+        }
+
+        if let Some((previous_url, previous_hash)) = seen.get(relative) {
+            let hash = expected_sha1.unwrap_or("");
+            if previous_url != url || previous_hash != hash {
+                return Err(format!("Minecraft metadata contains conflicting artifacts for {relative}."));
+            }
+            continue;
+        }
+        seen.insert(relative.to_string(), (url.to_string(), expected_sha1.unwrap_or("").to_string()));
+
+        let mut destination = libraries_root.clone();
+        let components: Vec<&str> = relative.split('/').collect();
+        for component in &components[..components.len() - 1] {
+            destination.push(component);
+            ensure_real_directory(&destination)?;
+        }
+        destination.push(components[components.len() - 1]);
+
+        match fs::symlink_metadata(&destination) {
+            Ok(metadata) if metadata.file_type().is_file() => {
+                let bytes = fs::read(&destination)
+                    .map_err(|error| format!("Could not verify existing library {}: {error}", destination.display()))?;
+                let size_matches = expected_size.is_none_or(|size| size == bytes.len() as u64);
+                let hash_matches = expected_sha1.is_some_and(|hash| sha1_hex(&bytes).eq_ignore_ascii_case(hash));
+                if size_matches && hash_matches {
+                    already_valid += 1;
+                    continue;
+                }
+                return Err(format!("Existing library {} failed integrity verification or has no verifiable checksum. It was preserved; no file was overwritten.", destination.display()));
+            }
+            Ok(_) => return Err(format!("Library destination {} is not a regular file; it was preserved.", destination.display())),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(format!("Could not inspect library destination: {error}")),
+        }
+
+        let mut response = client.get(url).send().await
+            .map_err(|error| format!("Could not download library {relative}: {error}"))?
+            .error_for_status()
+            .map_err(|error| format!("Library download failed for {relative}: {error}"))?;
+        if !is_trusted_minecraft_library_url(response.url().as_str()) {
+            return Err(format!("Library {relative} redirected to an unapproved download origin."));
+        }
+        const MAX_LIBRARY_BYTES: usize = 256 * 1024 * 1024;
+        if response.content_length().is_some_and(|size| size > MAX_LIBRARY_BYTES as u64) {
+            return Err(format!("Library {relative} exceeds the 256 MB safety limit."));
+        }
+        if let (Some(expected), Some(actual)) = (expected_size, response.content_length()) {
+            if expected != actual {
+                return Err(format!("Library {relative} response size does not match Mojang metadata."));
+            }
+        }
+
+        let mut bytes = Vec::new();
+        while let Some(chunk) = response.chunk().await
+            .map_err(|error| format!("Could not read library {relative}: {error}"))?
+        {
+            if bytes.len().saturating_add(chunk.len()) > MAX_LIBRARY_BYTES
+                || expected_size.is_some_and(|size| bytes.len().saturating_add(chunk.len()) as u64 > size)
+            {
+                return Err(format!("Library {relative} exceeded its declared or maximum download size."));
+            }
+            bytes.extend_from_slice(&chunk);
+        }
+        if bytes.is_empty() || expected_size.is_some_and(|size| size != bytes.len() as u64) {
+            return Err(format!("Library {relative} download was empty or incomplete."));
+        }
+        if let Some(hash) = expected_sha1 {
+            if !sha1_hex(&bytes).eq_ignore_ascii_case(hash) {
+                return Err(format!("Library {relative} failed its SHA-1 integrity check; it was not installed."));
+            }
+        }
+
+        let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
+        let filename = destination.file_name().and_then(|name| name.to_str())
+            .ok_or("Library destination filename is invalid.")?;
+        let parent = destination.parent().ok_or("Library destination has no parent directory.")?;
+        let temporary = parent.join(format!(".{filename}.{}.{nonce}.download", std::process::id()));
+        let mut file = OpenOptions::new().write(true).create_new(true).open(&temporary)
+            .map_err(|error| format!("Could not create temporary library file: {error}"))?;
+        if let Err(error) = file.write_all(&bytes).and_then(|_| file.sync_all()) {
+            drop(file);
+            let _ = fs::remove_file(&temporary);
+            return Err(format!("Could not write temporary library {relative}: {error}"));
+        }
+        drop(file);
+        if let Err(error) = fs::rename(&temporary, &destination) {
+            let _ = fs::remove_file(&temporary);
+            return Err(format!("Could not finalize library {relative}: {error}"));
+        }
+        installed += 1;
+    }
+
+    Ok(serde_json::json!({
+        "version": version_id,
+        "installed_count": installed,
+        "already_valid_count": already_valid,
+        "legacy_unverified_count": legacy_unverified,
+        "message": format!("Installed {installed} libraries; {already_valid} existing files already passed verification. {legacy_unverified} legacy artifacts did not publish SHA-1 metadata.")
     }))
 }
 
