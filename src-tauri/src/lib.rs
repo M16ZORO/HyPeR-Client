@@ -1491,7 +1491,7 @@ async fn build_launch_plan(version_id: String, profile_id: Option<String>, memor
 
     let resolved = resolve_minecraft_libraries(version_id.clone()).await?;
     let artifacts = resolved["libraries"].as_array().ok_or("Resolved Minecraft library list is invalid.")?;
-    let mut classpath_paths = vec![client_jar.clone()];
+    let mut classpath_paths = Vec::new();
     let mut native_artifacts = Vec::new();
     for artifact in artifacts {
         let relative = artifact["path"].as_str().ok_or("A resolved Minecraft library has no path.")?;
@@ -1520,6 +1520,7 @@ async fn build_launch_plan(version_id: String, profile_id: Option<String>, memor
         }
         classpath_paths.push(path);
     }
+    classpath_paths.push(client_jar.clone());
 
     let natives_directory = version_dir.join(format!("{version_id}-natives"));
     if !native_artifacts.is_empty() {
@@ -1619,7 +1620,13 @@ async fn build_launch_plan(version_id: String, profile_id: Option<String>, memor
     if !jvm_arguments.iter().any(|argument| argument.starts_with("-Djava.library.path=")) {
         jvm_arguments.push(format!("-Djava.library.path={}", natives_path.display()));
     }
-    if !jvm_arguments.iter().any(|argument| argument == "-cp" || argument == "-classpath") {
+    if let Some(classpath_flag) = jvm_arguments.iter().position(|argument| argument == "-cp" || argument == "-classpath") {
+        if jvm_arguments.get(classpath_flag + 1).is_some() {
+            jvm_arguments[classpath_flag + 1] = classpath.clone();
+        } else {
+            jvm_arguments.push(classpath.clone());
+        }
+    } else {
         jvm_arguments.push("-cp".into());
         jvm_arguments.push(classpath.clone());
     }
