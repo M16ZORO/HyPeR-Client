@@ -11,6 +11,7 @@ pub fn run() {
             app_status,
             fetch_minecraft_manifest,
             fetch_minecraft_version_details,
+            install_vanilla_client,
             search_modrinth_mods,
             install_modrinth_mod,
             detect_java,
@@ -209,6 +210,185 @@ async fn install_modrinth_mod(project_id: String, game_version: String, loader: 
         format!("Could not finish installing mod: {e}")
     })?;
     Ok(format!("Installed {filename} to {}", mods_dir.display()))
+}
+
+#[tauri::command]
+async fn install_vanilla_client(version_id: String) -> Result<String, String> {
+    if !safe_version(&version_id) {
+        return Err("Invalid Minecraft version identifier.".into());
+    }
+
+    let metadata = fetch_minecraft_version_details(version_id.clone()).await?;
+    let client_download = &metadata["downloads"]["client"];
+    let download_url = client_download["url"].as_str()
+        .ok_or("Minecraft metadata has no client download URL.")?;
+    let expected_sha1 = client_download["sha1"].as_str()
+        .ok_or("Minecraft metadata has no client SHA-1 checksum.")?;
+    let expected_size = client_download["size"].as_u64()
+        .ok_or("Minecraft metadata has no valid client download size.")?;
+    const MAX_CLIENT_JAR_BYTES: u64 = 256 * 1024 * 1024;
+    if expected_size == 0 || expected_size > MAX_CLIENT_JAR_BYTES || !is_sha1(expected_sha1) {
+        return Err("Minecraft client JAR metadata failed size or checksum validation.".into());
+    }
+    if !is_trusted_mojang_game_download_url(download_url) {
+        return Err("Minecraft client download URL is not an approved Mojang HTTPS origin.".into());
+    }
+
+    let client = http_client()?;
+    let mut response = client.get(download_url).send().await
+        .map_err(|error| format!("Could not download Minecraft client JAR: {error}"))?
+        .error_for_status()
+        .map_err(|error| format!("Minecraft client JAR download failed: {error}"))?;
+    if response.content_length().is_some_and(|size| size != expected_size) {
+        return Err("Minecraft client JAR response size does not match Mojang metadata.".into());
+    }
+
+    let mut bytes = Vec::with_capacity(expected_size as usize);
+    while let Some(chunk) = response.chunk().await
+        .map_err(|error| format!("Could not read Minecraft client JAR: {error}"))?
+    {
+        if bytes.len().saturating_add(chunk.len()) > MAX_CLIENT_JAR_BYTES as usize
+            || bytes.len().saturating_add(chunk.len()) as u64 > expected_size
+        {
+            return Err("Minecraft client JAR exceeded its declared download size.".into());
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    if bytes.len() as u64 != expected_size {
+        return Err("Minecraft client JAR download was incomplete.".into());
+    }
+    let actual_sha1 = sha1_hex(&bytes);
+    if !actual_sha1.eq_ignore_ascii_case(expected_sha1) {
+        return Err("Minecraft client JAR failed Mojang's SHA-1 integrity check; nothing was installed.".into());
+    }
+    if !bytes.starts_with(b"PK\\x03\\x04") {
+        return Err("Downloaded Minecraft client file is not a valid ZIP/JAR archive.".into());
+    }
+
+    let game_dir = PathBuf::from(get_game_directory()?);
+    let versions_dir = game_dir.join("versions");
+    ensure_real_directory(&versions_dir)?;
+    let destination = versions_dir.join(&version_id);
+    match fs::symlink_metadata(&destination) {
+        Ok(metadata) if metadata.file_type().is_dir() => {
+            return Err(format!("Minecraft {version_id} already has a version directory. Existing files were preserved; repair and upgrade support will be added separately."));
+        }
+        Ok(_) => return Err("The target Minecraft version path is not a regular directory; it was preserved.".into()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(format!("Could not inspect Minecraft version directory: {error}")),
+    }
+
+    let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
+    let staging = versions_dir.join(format!(".hyper-install-{}-{}-{nonce}", std::process::id(), version_id));
+    fs::create_dir(&staging)
+        .map_err(|error| format!("Could not create a staging directory for Minecraft {version_id}: {error}"))?;
+
+    let metadata_bytes = match serde_json::to_vec_pretty(&metadata) {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            let _ = fs::remove_dir_all(&staging);
+            return Err(format!("Could not encode Minecraft version metadata: {error}"));
+        }
+    };
+    let jar_path = staging.join(format!("{version_id}.jar"));
+    let json_path = staging.join(format!("{version_id}.json"));
+    let write_result = write_new_file(&jar_path, &bytes)
+        .and_then(|_| write_new_file(&json_path, &metadata_bytes));
+    if let Err(error) = write_result {
+        let _ = fs::remove_dir_all(&staging);
+        return Err(format!("Could not stage Minecraft {version_id}: {error}"));
+    }
+
+    if let Err(error) = fs::rename(&staging, &destination) {
+        let _ = fs::remove_dir_all(&staging);
+        return Err(format!("Could not finalize Minecraft {version_id}; the original game directory was preserved: {error}"));
+    }
+
+    Ok(format!("Verified Minecraft {version_id} client JAR and version metadata installed to {}. Libraries, assets, natives, Java runtime provisioning, and launching are not installed yet.", destination.display()))
+}
+
+fn ensure_real_directory(path: &std::path::Path) -> Result<(), String> {
+    match fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.file_type().is_dir() => Ok(()),
+        Ok(_) => Err(format!("{} is not a real directory; it was preserved.", path.display())),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            fs::create_dir(path).map_err(|error| format!("Could not create {}: {error}", path.display()))?;
+            let metadata = fs::symlink_metadata(path)
+                .map_err(|error| format!("Could not verify {}: {error}", path.display()))?;
+            if metadata.file_type().is_dir() {
+                Ok(())
+            } else {
+                Err(format!("{} is not a real directory; it was preserved.", path.display()))
+            }
+        }
+        Err(error) => Err(format!("Could not inspect {}: {error}", path.display())),
+    }
+}
+
+fn write_new_file(path: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
+    let mut file = OpenOptions::new().write(true).create_new(true).open(path)
+        .map_err(|error| format!("Could not create {}: {error}", path.display()))?;
+    if let Err(error) = file.write_all(bytes).and_then(|_| file.sync_all()) {
+        drop(file);
+        let _ = fs::remove_file(path);
+        return Err(format!("Could not write {}: {error}", path.display()));
+    }
+    Ok(())
+}
+
+fn sha1_hex(input: &[u8]) -> String {
+    let mut message = input.to_vec();
+    let bit_length = (message.len() as u64).wrapping_mul(8);
+    message.push(0x80);
+    while message.len() % 64 != 56 {
+        message.push(0);
+    }
+    message.extend_from_slice(&bit_length.to_be_bytes());
+
+    let mut state = [
+        0x67452301_u32,
+        0xEFCDAB89,
+        0x98BADCFE,
+        0x10325476,
+        0xC3D2E1F0,
+    ];
+
+    for chunk in message.chunks_exact(64) {
+        let mut words = [0_u32; 80];
+        for (index, word) in chunk.chunks_exact(4).enumerate() {
+            words[index] = u32::from_be_bytes([word[0], word[1], word[2], word[3]]);
+        }
+        for index in 16..80 {
+            words[index] = (words[index - 3] ^ words[index - 8] ^ words[index - 14] ^ words[index - 16]).rotate_left(1);
+        }
+
+        let [mut a, mut b, mut c, mut d, mut e] = state;
+        for (index, word) in words.iter().enumerate() {
+            let (function, constant) = match index {
+                0..=19 => ((b & c) | ((!b) & d), 0x5A827999),
+                20..=39 => (b ^ c ^ d, 0x6ED9EBA1),
+                40..=59 => ((b & c) | (b & d) | (c & d), 0x8F1BBCDC),
+                _ => (b ^ c ^ d, 0xCA62C1D6),
+            };
+            let temporary = a.rotate_left(5)
+                .wrapping_add(function)
+                .wrapping_add(e)
+                .wrapping_add(constant)
+                .wrapping_add(*word);
+            e = d;
+            d = c;
+            c = b.rotate_left(30);
+            b = a;
+            a = temporary;
+        }
+        state[0] = state[0].wrapping_add(a);
+        state[1] = state[1].wrapping_add(b);
+        state[2] = state[2].wrapping_add(c);
+        state[3] = state[3].wrapping_add(d);
+        state[4] = state[4].wrapping_add(e);
+    }
+
+    format!("{:08x}{:08x}{:08x}{:08x}{:08x}", state[0], state[1], state[2], state[3], state[4])
 }
 
 fn profile_mod_settings_directory(profile_id: &str) -> Result<PathBuf, String> {
@@ -784,7 +964,7 @@ async fn read_json_limited(
 
 #[cfg(test)]
 mod tests {
-    use super::{is_sha1, is_trusted_mojang_game_download_url, is_trusted_mojang_metadata_url, is_trusted_modrinth_download_url, parse_java_major, required_java_major, safe_mod_filename, safe_profile_id, safe_version};
+    use super::{is_sha1, is_trusted_mojang_game_download_url, is_trusted_mojang_metadata_url, is_trusted_modrinth_download_url, parse_java_major, required_java_major, safe_mod_filename, safe_profile_id, safe_version, sha1_hex};
 
     #[test]
     fn profile_mod_selection_markers_must_be_regular_files() {
@@ -839,6 +1019,13 @@ mod tests {
         assert!(is_trusted_mojang_game_download_url("https://piston-data.mojang.com/v1/objects/example/client.jar"));
         assert!(!is_trusted_mojang_game_download_url("https://piston-meta.mojang.com/client.jar"));
         assert!(!is_trusted_mojang_game_download_url("https://launcher.mojang.com.evil.example/client.jar"));
+    }
+
+    #[test]
+    fn sha1_implementation_matches_standard_test_vectors() {
+        assert_eq!(sha1_hex(b""), "da39a3ee5e6b4b0d3255bfef95601890afd80709");
+        assert_eq!(sha1_hex(b"abc"), "a9993e364706816aba3e25717850c26c9cd0d89d");
+        assert_eq!(sha1_hex(b"The quick brown fox jumps over the lazy dog"), "2fd4e1c67a2d28fced849ee1bb76e7391b93eb12");
     }
 
     #[test]
