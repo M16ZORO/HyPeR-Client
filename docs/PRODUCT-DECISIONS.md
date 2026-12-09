@@ -6,6 +6,10 @@ This document records the maintainer's accepted product requirements. A decision
 
 | Area | Decision |
 |---|---|
+| Product format | One integrated, all-in-one Minecraft Java client experience: launcher + in-game client + mod/HUD/performance tools |
+| Product inspiration | Feature breadth and convenience comparable to Dawn Client, FastClient, and Lunar Client, implemented independently |
+| Minecraft compatibility target | Minecraft Java 1.8.9 through the latest stable release, including intermediate versions |
+| Version strategy | Dedicated version/loader adapters; modern releases are a first-class development target alongside legacy versions |
 | Project license | Apache License 2.0 |
 | Authentication | Official Microsoft authentication; support multiple Microsoft accounts |
 | Playstyles | All Minecraft Java playstyles, including PvP, Survival, SMP, creative, and custom play |
@@ -19,10 +23,25 @@ This document records the maintainer's accepted product requirements. A decision
 | Servers | Built-in server manager |
 | Languages | Multiple languages |
 
+## All-in-one product requirements
+
+The desktop launcher and in-game client are parts of one product and must be integrated rather than treated as unrelated applications.
+
+The launcher is responsible for accounts, game/runtime provisioning, version and loader selection, mod/modpack management, profiles, servers, updates, and launching Minecraft. The in-game component is responsible for the HyPeR module menu, HUD, keybinds, PvP utilities, Survival/SMP utilities, and client-side performance controls.
+
+The feature goal is a coherent, convenient experience comparable in breadth to established all-in-one clients. HyPeR must use original code and branding. Do not copy proprietary source, assets, artwork, or trademarks, and do not imply affiliation with Dawn, FastClient, or Lunar Client.
+
+## Compatibility policy
+
+The goal is 1.8.9 through the latest stable Minecraft Java release, including intermediate versions. Legacy and modern support are equally important product goals. Use version/loader-specific adapters because Minecraft APIs and mod-loader support differ between releases. Do not claim a version is supported until its adapter builds, installs, passes automated checks, and receives in-game smoke testing.
+
 ## Implementation status
 
 The repository is an early beta. The decisions above are the target behavior, not a claim that the features are complete.
 
+- **All-in-one integration:** not complete. The repository has a Tauri/React launcher foundation and a separate small Fabric mod; the full launcher-to-game feature pipeline is still outstanding.
+- **Current mod baseline:** one Fabric implementation for Minecraft 1.21.4 with a basic Right Shift menu and three HUD modules (keystrokes, FPS, coordinates).
+- **Compatibility:** current CI builds only the 1.21.4 Fabric target. No verified 1.8.9 adapter or complete intermediate-version matrix is currently delivered.
 - **Apache 2.0:** license text is included at the repository root.
 - **Microsoft accounts:** official authentication is not yet implemented; a maintainer-owned public client ID and Minecraft Services approval are still required. Never add a client secret to the desktop application.
 - **Playstyles:** product direction and profile concepts exist; all playstyle workflows are not complete.
