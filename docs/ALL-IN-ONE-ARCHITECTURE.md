@@ -107,11 +107,11 @@ The launcher now includes local persistent server add/list/remove commands with 
 
 ## Implementation order
 
-1. Establish shared module/configuration contracts and adapter boundaries without breaking the existing 1.21.4 build.
-2. Build the in-game menu and HUD framework as the foundation for all modules.
-3. Expand the modern Fabric implementation and its automated tests.
-4. Add the dedicated 1.8.9 adapter and compatibility checks.
-5. Add intermediate version/loader adapters in maintainable batches.
-6. Integrate the launcher installation, profile, mod-resolution, and launch pipeline.
-7. Add server management, modpack workflows, updater, localization, and final release packaging.
+1. Expand the shared module/configuration contract with typed settings, keybinds, and automated migration tests.
+2. Expand the modern Fabric implementation and its automated tests.
+3. Add the dedicated 1.8.9 adapter and compatibility checks.
+4. Add intermediate version/loader adapters in maintainable batches.
+5. Complete official Microsoft authentication and the vanilla/Fabric installation and game-launch pipeline.
+6. Connect profile-aware mod activation, dependency resolution, and modpack import/export.
+7. Add direct server joining, updater, localization, and final release packaging.
 8. Run compatibility and performance gates before marking each target stable.
