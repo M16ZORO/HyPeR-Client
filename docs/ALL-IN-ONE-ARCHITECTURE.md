@@ -99,6 +99,12 @@ A version/loader target is not release-ready until all applicable gates pass:
 
 Hosted CI can validate builds and automated checks, but cannot fully prove GPU behavior, frame pacing, or real gameplay on every machine. Do not label a version stable based on compilation alone.
 
+## Complete rebuild and verification standard
+
+HyPeR Client is undergoing a complete rebuild. The rebuild tracker starts at 0%; this is a fresh engineering baseline and does not erase repository history or imply that earlier work was lost. Existing implementations must be audited and either retained with evidence, refactored, or replaced.
+
+The quality target is zero known defects at release. Every subsystem must have explicit acceptance criteria and pass its applicable automated tests, security checks, data-preservation checks, compatibility builds, and in-game smoke tests. Compilation alone is insufficient. Do not claim the product is error-free until all required gates have passed; absolute freedom from every possible defect cannot be guaranteed.
+
 ## Current repository status (honest baseline)
 
 The repository contains a Tauri/React launcher foundation and one Fabric client-mod implementation targeting Minecraft 1.21.4. The modern mod now has a registry-backed module center, live search, category filters, clickable module toggles, Auto Sprint, and a HUD for keystrokes, FPS, coordinates, and multiplayer ping. Module/HUD settings persist in the existing configuration file, with migration support for the original flat HUD-position format. The workflow still builds the 1.21.4 Fabric mod only; no legacy adapter is implemented yet.
