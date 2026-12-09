@@ -763,6 +763,7 @@ $ErrorActionPreference = 'Stop'
 $excludes = @()
 if (-not [string]::IsNullOrWhiteSpace($ExcludeJson)) { $excludes = @(ConvertFrom-Json -InputObject $ExcludeJson) }
 Add-Type -AssemblyName System.IO.Compression
+Add-Type -AssemblyName System.IO.Compression.FileSystem
 $root = [System.IO.Path]::GetFullPath($Destination).TrimEnd([System.IO.Path]::DirectorySeparatorChar) + [System.IO.Path]::DirectorySeparatorChar
 $zip = [System.IO.Compression.ZipFile]::OpenRead($Archive)
 try {
