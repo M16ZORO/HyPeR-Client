@@ -22,7 +22,7 @@ export default function ServerManager({ onNotice }: { onNotice: (message: string
     let active = true;
     invoke<SavedServer[]>("list_servers")
       .then(result => {
-        if (active) setServers(result);
+        if (active) setServers([...result].sort((left, right) => left.name.localeCompare(right.name)));
       })
       .catch(error => {
         if (active) onNotice("Could not load saved servers: " + String(error));
@@ -44,7 +44,7 @@ export default function ServerManager({ onNotice }: { onNotice: (message: string
         name: name.trim(),
         address: address.trim()
       });
-      setServers(current => [...current, created]);
+      setServers(current => [...current, created].sort((left, right) => left.name.localeCompare(right.name)));
       setName("");
       setAddress("");
       onNotice("Saved " + created.name + " to your server list.");
