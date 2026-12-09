@@ -66,7 +66,7 @@ An early-access Windows NSIS installer has been produced by CI. This is a **beta
 - Modrinth mod search and single-JAR installation with compatibility filtering, filename validation, download-size limits, and SHA-512 verification.
 - Java runtime detection and default Minecraft game-directory discovery.
 - Fabric installer download and invocation for the selected Minecraft version.
-- Separate Fabric client mod for Minecraft 1.21.4 with a basic Right Shift menu, FPS/coordinates/keystrokes HUD, draggable HUD positions, and persisted module/HUD settings.
+- Separate Fabric client mod for Minecraft 1.21.4 with a registry-backed module center, live search, category filters, clickable module toggles, FPS/coordinates/keystrokes HUD, draggable HUD positions, and persistent settings with migration from the original HUD config format.
 - Windows NSIS installer packaging and third-party attribution notices.
 
 ### Not yet complete
@@ -75,7 +75,7 @@ An early-access Windows NSIS installer has been produced by CI. This is a **beta
 - Full Minecraft version installation: client, libraries, assets, natives, and compatible Java runtime provisioning.
 - Launching Minecraft with authenticated game arguments and monitoring its process.
 - Shared Minecraft game files with separate per-profile settings. Version and memory preferences are saved in the UI; per-profile mod selections are stored separately by the backend, but the not-yet-implemented launch engine does not apply them to a game process yet.
-- Complete in-game module framework, searchable menu, full HUD editor, and the planned PvP/Survival/SMP feature set.
+- Expanded in-game module framework, typed module settings, keybind customization, full HUD editor controls, and the planned PvP/Survival/SMP feature set. The searchable categorized menu and initial registry foundation are now implemented, but only three modules currently have behavior.
 - Verified compatibility adapters and CI coverage for 1.8.9, intermediate versions, and the latest stable release.
 - Dependency-aware Modrinth installation and modpack import/export.
 - Persistent server management, skin preview, and broader in-game module settings.
