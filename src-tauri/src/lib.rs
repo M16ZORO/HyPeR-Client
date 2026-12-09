@@ -13,6 +13,8 @@ pub fn run() {
             detect_java,
             get_game_directory,
             get_profile_game_directory,
+            list_profile_mods,
+            set_profile_mod_enabled,
             install_fabric
         ])
         .run(tauri::generate_context!())
@@ -143,6 +145,73 @@ async fn install_modrinth_mod(project_id: String, game_version: String, loader: 
         format!("Could not finish installing mod: {e}")
     })?;
     Ok(format!("Installed {filename} to {}", mods_dir.display()))
+}
+
+#[tauri::command]
+fn list_profile_mods(profile_id: String) -> Result<Value, String> {
+    let game_dir = profile_game_directory(&profile_id)?;
+    let mods_dir = game_dir.join("mods");
+    fs::create_dir_all(&mods_dir).map_err(|e| format!("Could not open profile mods directory: {e}"))?;
+    let entries = fs::read_dir(&mods_dir).map_err(|e| format!("Could not list profile mods: {e}"))?;
+    let mut mods = Vec::new();
+
+    for entry in entries {
+        let entry = entry.map_err(|e| format!("Could not read a profile mod entry: {e}"))?;
+        let file_type = entry.file_type().map_err(|e| format!("Could not inspect a profile mod entry: {e}"))?;
+        if !file_type.is_file() {
+            continue;
+        }
+        let Some(entry_name) = entry.file_name().to_str().map(str::to_owned) else {
+            continue;
+        };
+        let (filename, enabled) = if let Some(name) = entry_name.strip_suffix(".jar.disabled") {
+            (name.to_string(), false)
+        } else if entry_name.to_ascii_lowercase().ends_with(".jar") {
+            (entry_name, true)
+        } else {
+            continue;
+        };
+        if safe_mod_filename(&filename) {
+            mods.push(serde_json::json!({ "filename": filename, "enabled": enabled }));
+        }
+    }
+
+    mods.sort_by(|left, right| {
+        left["filename"].as_str().unwrap_or("").to_ascii_lowercase()
+            .cmp(&right["filename"].as_str().unwrap_or("").to_ascii_lowercase())
+    });
+    Ok(Value::Array(mods))
+}
+
+#[tauri::command]
+fn set_profile_mod_enabled(profile_id: String, filename: String, enabled: bool) -> Result<String, String> {
+    if !safe_mod_filename(&filename) {
+        return Err("Invalid mod filename.".into());
+    }
+    let game_dir = profile_game_directory(&profile_id)?;
+    let mods_dir = game_dir.join("mods");
+    fs::create_dir_all(&mods_dir).map_err(|e| format!("Could not create profile mods directory: {e}"))?;
+
+    let (source_name, destination_name) = if enabled {
+        (format!("{filename}.disabled"), filename.clone())
+    } else {
+        (filename.clone(), format!("{filename}.disabled"))
+    };
+    let source = mods_dir.join(source_name);
+    let destination = mods_dir.join(destination_name);
+
+    let metadata = fs::symlink_metadata(&source)
+        .map_err(|_| format!("The mod file {filename} was not found in this profile."))?;
+    if !metadata.file_type().is_file() {
+        return Err("The selected mod entry is not a regular file.".into());
+    }
+    if destination.exists() {
+        return Err("A file already exists at the requested mod state; no file was overwritten.".into());
+    }
+    fs::rename(&source, &destination)
+        .map_err(|e| format!("Could not change the mod state: {e}"))?;
+
+    Ok(format!("{} {filename} for this profile.", if enabled { "Enabled" } else { "Disabled" }))
 }
 
 #[tauri::command]
