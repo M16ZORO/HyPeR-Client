@@ -17,6 +17,7 @@ pub fn run() {
             extract_minecraft_natives,
             ensure_java_runtime,
             prepare_minecraft_version,
+            download_minecraft_logging_config,
             install_vanilla_client,
             search_modrinth_mods,
             install_modrinth_mod,
@@ -1273,6 +1274,65 @@ async fn ensure_java_runtime(version_id: String) -> Result<Value, String> {
 }
 
 
+
+#[tauri::command]
+async fn download_minecraft_logging_config(version_id: String) -> Result<Value, String> {
+    if !safe_version(&version_id) {
+        return Err("Invalid Minecraft version identifier.".into());
+    }
+    let metadata = fetch_minecraft_version_details(version_id.clone()).await?;
+    let logging = &metadata["logging"]["client"];
+    if !logging.is_object() {
+        return Ok(serde_json::json!({
+            "available": false,
+            "message": "This Minecraft version does not publish a separate client logging configuration."
+        }));
+    }
+    let file = &logging["file"];
+    let id = file["id"].as_str().ok_or("Minecraft logging metadata has no file identifier.")?;
+    let url = file["url"].as_str().ok_or("Minecraft logging metadata has no download URL.")?;
+    let hash = file["sha1"].as_str().ok_or("Minecraft logging metadata has no SHA-1 checksum.")?;
+    let size = file["size"].as_u64().ok_or("Minecraft logging metadata has no valid file size.")?;
+    if !safe_version(id) || !is_trusted_mojang_game_download_url(url)
+        || !is_sha1(hash) || size == 0 || size > 16 * 1024 * 1024
+    {
+        return Err("Minecraft logging configuration metadata failed path, URL, checksum, or size validation.".into());
+    }
+    let game_dir = PathBuf::from(get_game_directory()?);
+    ensure_real_directory(&game_dir)?;
+    let relative = format!("assets/log_configs/{id}");
+    let destination = asset_destination(&game_dir, &relative)?;
+    match fs::symlink_metadata(&destination) {
+        Ok(existing) if existing.file_type().is_file() => {
+            if existing.len() != size {
+                return Err("Existing logging configuration has the wrong size and was preserved.".into());
+            }
+            let bytes = fs::read(&destination)
+                .map_err(|error| format!("Could not verify existing logging configuration: {error}"))?;
+            if !sha1_hex(&bytes).eq_ignore_ascii_case(hash) {
+                return Err("Existing logging configuration failed SHA-1 verification and was preserved.".into());
+            }
+            return Ok(serde_json::json!({
+                "available": true,
+                "path": destination.to_string_lossy(),
+                "already_valid": true,
+                "message": "Official Minecraft logging configuration is already installed and verified."
+            }));
+        }
+        Ok(_) => return Err("Logging configuration destination is not a regular file; it was preserved.".into()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(format!("Could not inspect logging configuration destination: {error}")),
+    }
+    let client = http_client()?;
+    download_verified_runtime_file(&client, &game_dir, &relative, url, hash, size).await?;
+    Ok(serde_json::json!({
+        "available": true,
+        "path": destination.to_string_lossy(),
+        "already_valid": false,
+        "message": "Downloaded and verified the official Minecraft logging configuration."
+    }))
+}
+
 #[tauri::command]
 async fn prepare_minecraft_version(version_id: String) -> Result<Value, String> {
     if !safe_version(&version_id) {
@@ -1281,6 +1341,7 @@ async fn prepare_minecraft_version(version_id: String) -> Result<Value, String> 
     let client_result = install_vanilla_client(version_id.clone()).await?;
     let library_result = download_minecraft_libraries(version_id.clone()).await?;
     let asset_result = download_minecraft_assets(version_id.clone()).await?;
+    let logging_result = download_minecraft_logging_config(version_id.clone()).await?;
     let native_result = extract_minecraft_natives(version_id.clone()).await?;
     let java_result = ensure_java_runtime(version_id.clone()).await?;
     Ok(serde_json::json!({
@@ -1288,6 +1349,7 @@ async fn prepare_minecraft_version(version_id: String) -> Result<Value, String> 
         "client": client_result,
         "libraries": library_result,
         "assets": asset_result,
+        "logging": logging_result,
         "natives": native_result,
         "java": java_result,
         "ready_to_authenticate": true,
