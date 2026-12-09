@@ -2327,7 +2327,7 @@ async fn read_json_limited(
 
 #[cfg(test)]
 mod tests {
-    use super::{is_sha1, is_trusted_mojang_game_download_url, is_trusted_mojang_metadata_url, is_trusted_mojang_runtime_index_url, is_trusted_modrinth_download_url, parse_java_major, required_java_major, safe_mod_filename, safe_profile_id, safe_version, sha1_hex, validate_native_archive_entry};
+    use super::{is_sha1, is_trusted_mojang_game_download_url, is_trusted_mojang_metadata_url, is_trusted_mojang_runtime_index_url, is_trusted_modrinth_download_url, native_directory_matches, parse_java_major, required_java_major, safe_mod_filename, safe_profile_id, safe_version, sha1_hex, validate_native_archive_entry, write_new_file};
 
     #[test]
     fn resolves_library_rules_and_rejects_unsafe_paths() {
@@ -2510,6 +2510,32 @@ mod tests {
         for path in ["lwjgl.dll", "org/lwjgl/lwjgl.dll", "META-INF/INDEX.LIST", "native/"] {
             assert!(validate_native_archive_entry(path).is_ok(), "expected {path:?} to be accepted");
         }
+    }
+
+    #[test]
+    fn native_directory_manifest_detects_modified_files() {
+        let root = std::env::temp_dir().join(format!(
+            "hyper-native-manifest-test-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+        ));
+        std::fs::create_dir(&root).unwrap();
+        let file_bytes = b"native-library-test";
+        write_new_file(&root.join("native.dll"), file_bytes).unwrap();
+        let manifest = serde_json::json!({
+            "archive_fingerprint": "expected-fingerprint",
+            "files": [{
+                "path": "native.dll",
+                "size": file_bytes.len(),
+                "sha1": sha1_hex(file_bytes)
+            }]
+        });
+        let manifest_bytes = serde_json::to_vec(&manifest).unwrap();
+        write_new_file(&root.join(".hyper-native-manifest.json"), &manifest_bytes).unwrap();
+        assert!(native_directory_matches(&root, "expected-fingerprint").unwrap());
+        std::fs::write(root.join("native.dll"), b"modified").unwrap();
+        assert!(!native_directory_matches(&root, "expected-fingerprint").unwrap());
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
