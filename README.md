@@ -2,7 +2,7 @@
 
 [![Beta](https://img.shields.io/badge/status-BETA-orange)](#beta-status) [![Development progress](https://img.shields.io/badge/development%20progress-65%25-blue)](#development-progress)
 
-A Windows-first, multilingual, general-purpose Minecraft: Java Edition launcher with a black and neon-purple pixelated identity, supporting every playstyle. HyPeR Client is designed for competitive players without leaving out Survival, SMP, and other playstyles.
+**ONE LAUNCHER. EVERY PLAYSTYLE.** HyPeR Client is a Windows-first, all-in-one Minecraft: Java Edition client project with a black and neon-purple pixelated identity. The goal is to combine the launcher, in-game client menu, HUD, mod management, performance tools, profiles, and multiplayer conveniences into one integrated experience.
 
 ## Beta status
 
@@ -10,11 +10,36 @@ A Windows-first, multilingual, general-purpose Minecraft: Java Edition launcher 
 
 HyPeR Client is not a finished or stable release. Features described as implemented are still beta and may not work correctly in every environment.
 
-## Product direction
+## All-in-one product vision
 
-HyPeR Client targets the wider Minecraft Java community: PvP, Survival, SMP, creative building, modded play, and custom playstyles. The maintainer's selected product requirements are:
+HyPeR is being developed as one connected client experience inspired by the convenience and feature breadth of clients such as Dawn, FastClient, and Lunar Client. HyPeR will have its own implementation, visual identity, and code. It will not copy proprietary source code, branding, artwork, or assets, and it is not affiliated with those projects.
+
+The integrated experience is planned to include:
+
+- **Launcher and account center:** official Microsoft authentication, multiple accounts, ownership checks, version selection, Java management, and game launching.
+- **In-game client menu:** searchable modules, categories, toggles, settings, keybinds, favorites, and profiles.
+- **Custom HUD:** movable and configurable keystrokes, CPS, FPS, ping, coordinates, armor, potion effects, and other supported widgets.
+- **PvP toolkit:** configurable client-side displays and quality-of-life modules.
+- **Survival and SMP toolkit:** waypoints, server shortcuts, status widgets, and useful world information.
+- **Performance toolkit:** carefully selected compatible optimizations, lightweight defaults, and measurable performance checks.
+- **Mod and modpack manager:** automatic and manual installation, dependency/conflict checks, updates, and profile-aware selections.
+- **Profiles and servers:** shared game files, separate settings, playstyle profiles, and a built-in server manager.
+- **Updates and languages:** user-confirmed updates and a multilingual interface.
+
+These are product goals, not a claim that every feature is already implemented. See [the all-in-one architecture and implementation plan](docs/ALL-IN-ONE-ARCHITECTURE.md) for the technical design and honest status.
+
+## Legacy and modern Minecraft support
+
+The compatibility target is **Minecraft Java Edition 1.8.9 through the latest stable release, including the versions in between**. Modern Minecraft is a first-class target, not a secondary or maintenance-only branch.
+
+Different Minecraft generations require different loader and API integrations. HyPeR will use dedicated version/loader adapters: a suitable legacy adapter for 1.8.9, maintainable adapters for intermediate versions, and actively updated modern Fabric adapters. Additional loader support will be added where it can be maintained and tested reliably.
+
+**Important:** this is the compatibility target, not current verified support. The current mod implementation targets Fabric on Minecraft 1.21.4 only. The current CI workflow builds that one mod target; a verified 1.8.9 adapter and broad version matrix have not yet been delivered. A version will be advertised as supported only after its build, installation, automated checks, and in-game validation pass.
+
+## Product decisions
 
 - Official Microsoft authentication with support for multiple accounts.
+- All Minecraft Java playstyles: PvP, Survival, SMP, creative, modded, and custom play.
 - Both automatic and manual mod management.
 - Shared Minecraft game files with separate per-profile settings.
 - Automatic Java detection and runtime management.
@@ -24,19 +49,13 @@ HyPeR Client targets the wider Minecraft Java community: PvP, Survival, SMP, cre
 - Built-in server management.
 - Website and GitHub Releases distribution.
 
-These are product requirements, not a claim that every item is already implemented. The planned experience includes distinct playstyle profiles for:
-
-- **PvP:** a focused setup for competitive play, configurable HUD elements, and performance-oriented options.
-- **Survival and SMP:** a convenient setup for long-running worlds, communities, and multiplayer servers.
-- **Custom play:** profiles that can eventually combine different Minecraft versions, loaders, mods, and settings.
-
-These are product goals, not a claim that every profile feature is already implemented. See the status and remaining work below for what is currently available.
+These are accepted product requirements, not proof that every feature is complete.
 
 ## Current development status
 
 ### Development progress
 
-**Estimated overall development progress: 65% complete toward the planned full build (approximately 35% remaining).** This is a maintainer-facing development estimate, not a measured test-coverage score or a claim that the launcher is release-ready. The remaining work includes official Microsoft/Minecraft authentication, complete game installation and launching, applying profile-specific mod selections at launch, remaining launcher features, and end-to-end Windows testing. This percentage will be revised as those features are implemented and verified.
+**Estimated overall development progress: 65% complete toward the planned full build (approximately 35% remaining).** This is a maintainer-facing development estimate, not a measured test-coverage score or a claim that the launcher is release-ready. The remaining work includes official Microsoft/Minecraft authentication, complete game installation and launching, applying profile-specific mod selections at launch, the all-in-one in-game module framework, broad version/loader compatibility, remaining launcher features, and end-to-end Windows testing. This percentage will be revised as features are implemented and verified.
 
 An early-access Windows NSIS installer has been produced by CI. This is a **beta development build**, not a finished public release. A successful CI run proves only the checks and packaging steps that actually ran; the installer still needs an installation and gameplay test on a Windows PC.
 
@@ -47,7 +66,7 @@ An early-access Windows NSIS installer has been produced by CI. This is a **beta
 - Modrinth mod search and single-JAR installation with compatibility filtering, filename validation, download-size limits, and SHA-512 verification.
 - Java runtime detection and default Minecraft game-directory discovery.
 - Fabric installer download and invocation for the selected Minecraft version.
-- Separate Fabric client mod with Right Shift menu, FPS/coordinates/keystrokes HUD, draggable HUD positions, and persisted module/HUD settings.
+- Separate Fabric client mod for Minecraft 1.21.4 with a basic Right Shift menu, FPS/coordinates/keystrokes HUD, draggable HUD positions, and persisted module/HUD settings.
 - Windows NSIS installer packaging and third-party attribution notices.
 
 ### Not yet complete
@@ -56,13 +75,15 @@ An early-access Windows NSIS installer has been produced by CI. This is a **beta
 - Full Minecraft version installation: client, libraries, assets, natives, and compatible Java runtime provisioning.
 - Launching Minecraft with authenticated game arguments and monitoring its process.
 - Shared Minecraft game files with separate per-profile settings. Version and memory preferences are saved in the UI; per-profile mod selections are stored separately by the backend, but the not-yet-implemented launch engine does not apply them to a game process yet.
+- Complete in-game module framework, searchable menu, full HUD editor, and the planned PvP/Survival/SMP feature set.
+- Verified compatibility adapters and CI coverage for 1.8.9, intermediate versions, and the latest stable release.
 - Dependency-aware Modrinth installation and modpack import/export.
 - Persistent server management, skin preview, and broader in-game module settings.
 - End-to-end install, launch, gameplay, update, and uninstall testing on Windows 10 and 11.
 
 ## Build and validation
 
-The CI pipelines build the frontend, run Rust unit tests, build the Fabric client mod, and package the Windows NSIS installer. A green pipeline is not a substitute for testing the installer and launching Minecraft on a real Windows machine. **All CI artifacts are beta builds until a stable release is explicitly announced.**
+The CI pipelines build the frontend, run Rust unit tests, build the current Fabric client mod, and package the Windows NSIS installer. A green pipeline is not a substitute for testing the installer and launching Minecraft on a real Windows machine. **All CI artifacts are beta builds until a stable release is explicitly announced.**
 
 ## Security and compatibility
 
