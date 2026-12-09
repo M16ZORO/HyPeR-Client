@@ -71,7 +71,7 @@ public final class HyPeRClient implements ClientModInitializer {
     }
 
     private static Path configPath() {
-        return FabricLoader.getInstance().getConfigDir().resolve("hyperclient.json");
+        return FabricLoader.getInstance().getConfigDir().resolve("hyperclient-hud.json");
     }
 
     private static void loadSettings() {
@@ -91,6 +91,8 @@ public final class HyPeRClient implements ClientModInitializer {
                 });
             }
             JsonElement positionsElement = root.get("hud");
+            // Migrate the original flat HUD-position format without discarding existing user settings.
+            if (positionsElement == null) positionsElement = root;
             if (positionsElement != null && positionsElement.isJsonObject()) {
                 JsonObject positions = positionsElement.getAsJsonObject();
                 for (String name : HUD_POSITIONS.keySet()) {
@@ -115,7 +117,7 @@ public final class HyPeRClient implements ClientModInitializer {
     private static void saveSettings() {
         JsonObject root = new JsonObject();
         JsonObject modules = new JsonObject();
-        MODULES.forEach(modules::addProperty);
+        MODULES.forEach((name, enabled) -> modules.addProperty(name, enabled));
         root.add("modules", modules);
         JsonObject hud = new JsonObject();
         HUD_POSITIONS.forEach((name, position) -> {
