@@ -70,7 +70,8 @@ An early-access Windows NSIS installer has been produced by CI. This is a **beta
 The following items are present in the repository and will be audited as part of the rebuild; their presence alone does not mean they have passed the new quality gates.
 
 - Tauri 2 desktop shell with a React, TypeScript, and Vite interface.
-- Official Mojang Minecraft version-manifest retrieval and a version-metadata resolver that accepts only exact versions from the official manifest, validates Mojang metadata/download origins, checks the client SHA-1 format and size, and validates the asset-index metadata. This is metadata resolution only; it does not yet download or install the complete game.
+- Official Mojang Minecraft version-manifest retrieval and a version-metadata resolver that accepts only exact versions from the official manifest, validates Mojang metadata/download origins, checks the client SHA-1 format and size, and validates the asset-index metadata.
+- A first vanilla provisioning step that downloads the official client JAR, enforces Mojang's declared size, verifies its SHA-1 and ZIP signature, and stages the JAR plus version JSON before finalizing the version directory. This is only the base client artifact; libraries, assets, natives, Java runtime provisioning, and launching are not implemented yet.
 - Modrinth mod search and single-JAR installation with compatibility filtering, filename validation, download-size limits, and SHA-512 verification.
 - Java runtime detection and default Minecraft game-directory discovery.
 - Fabric installer download and invocation for the selected Minecraft version.
@@ -80,7 +81,7 @@ The following items are present in the repository and will be audited as part of
 ### Rebuild work remaining
 
 - Microsoft OAuth and Minecraft Services authentication.
-- Full Minecraft version installation: client, libraries, assets, natives, and compatible Java runtime provisioning.
+- Full Minecraft version installation: dependency-rule evaluation, library downloads and checksums, asset-index and asset-object downloads, natives extraction, and compatible Java runtime provisioning. The official client JAR and version JSON now have an initial verified installation path.
 - Launching Minecraft with authenticated game arguments and monitoring its process.
 - Shared Minecraft game files with separate per-profile settings. Version and memory preferences are saved in the UI; per-profile mod selections are stored separately by the backend, but the not-yet-implemented launch engine does not apply them to a game process yet.
 - Expanded in-game module framework, typed module settings, keybind customization, full HUD editor controls, and the planned PvP/Survival/SMP feature set. The searchable categorized menu and initial registry foundation are implemented, and five modules currently have defined behavior: Keystrokes, FPS Counter, Coordinates, Auto Sprint, and Ping. A local persistent server manager now supports validated add/list/remove operations.
