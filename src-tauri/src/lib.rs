@@ -165,6 +165,25 @@ async fn resolve_minecraft_libraries(version_id: String) -> Result<Value, String
         }
     }
 
+    let mut deduplicated = Vec::new();
+    let mut artifacts_by_path = std::collections::HashMap::<String, Value>::new();
+    for artifact in resolved {
+        let path = artifact["path"].as_str().ok_or("Resolved library artifact has no path.")?.to_string();
+        if let Some(previous) = artifacts_by_path.get(&path) {
+            if previous["url"] != artifact["url"]
+                || previous["sha1"] != artifact["sha1"]
+                || previous["size"] != artifact["size"]
+                || previous["native"] != artifact["native"]
+            {
+                return Err(format!("Minecraft metadata contains conflicting library artifacts for {path}."));
+            }
+            continue;
+        }
+        artifacts_by_path.insert(path, artifact.clone());
+        deduplicated.push(artifact);
+    }
+    let resolved = deduplicated;
+
     Ok(serde_json::json!({
         "version": version_id,
         "platform": platform,
@@ -199,7 +218,7 @@ async fn download_minecraft_libraries(version_id: String) -> Result<Value, Strin
     let mut already_present_unverified = 0usize;
     let mut total_expected_size = 0u64;
     let mut total_downloaded = 0u64;
-    let mut seen = std::collections::HashMap::<String, (String, String)>::new();
+    let mut seen = std::collections::HashMap::<String, (String, String, Option<u64>)>::new();
 
     for artifact in artifacts {
         let relative = artifact["path"].as_str()
@@ -224,14 +243,14 @@ async fn download_minecraft_libraries(version_id: String) -> Result<Value, Strin
             return Err("A library artifact has an invalid or excessive declared size.".into());
         }
 
-        if let Some((previous_url, previous_hash)) = seen.get(relative) {
+        if let Some((previous_url, previous_hash, previous_size)) = seen.get(relative) {
             let hash = expected_sha1.unwrap_or("");
-            if previous_url != url || previous_hash != hash {
+            if previous_url != url || previous_hash != hash || *previous_size != expected_size {
                 return Err(format!("Minecraft metadata contains conflicting artifacts for {relative}."));
             }
             continue;
         }
-        seen.insert(relative.to_string(), (url.to_string(), expected_sha1.unwrap_or("").to_string()));
+        seen.insert(relative.to_string(), (url.to_string(), expected_sha1.unwrap_or("").to_string(), expected_size));
         if expected_sha1.is_none() {
             legacy_unverified += 1;
         }
