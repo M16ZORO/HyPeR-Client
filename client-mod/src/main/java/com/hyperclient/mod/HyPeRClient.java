@@ -100,7 +100,8 @@ public final class HyPeRClient implements ClientModInitializer {
                     if (value == null || !value.isJsonObject()) continue;
                     JsonObject position = value.getAsJsonObject();
                     if (position.has("x") && position.has("y")
-                        && position.get("x").isJsonPrimitive() && position.get("x").getAsJsonPrimitive().isNumber()\n                        && position.get("y").isJsonPrimitive() && position.get("y").getAsJsonPrimitive().isNumber()) {
+                        && position.get("x").isJsonPrimitive() && position.get("x").getAsJsonPrimitive().isNumber()
+                        && position.get("y").isJsonPrimitive() && position.get("y").getAsJsonPrimitive().isNumber()) {
                         int x = position.get("x").getAsInt();
                         int y = position.get("y").getAsInt();
                         HUD_POSITIONS.put(name, new int[]{
@@ -177,7 +178,16 @@ public final class HyPeRClient implements ClientModInitializer {
                 context.drawTextWithShadow(client.textRenderer, value,
                     visibleHudX(client, "FPS Counter", value), visibleHudY(client, "FPS Counter"), 0xFFE9D9FF);
             }
-            if (isModuleEnabled("Ping")) {\n                var network = client.getNetworkHandler();\n                var entry = network == null ? null : network.getPlayerListEntry(client.player.getUuid());\n                if (entry != null) {\n                    String value = "Ping: " + entry.getLatency() + "ms";\n                    context.drawTextWithShadow(client.textRenderer, value,\n                        visibleHudX(client, "Ping", value), visibleHudY(client, "Ping"), 0xFFE9D9FF);\n                }\n            }\n            if (isModuleEnabled("Coordinates")) {
+            if (isModuleEnabled("Ping")) {
+                var network = client.getNetworkHandler();
+                var entry = network == null ? null : network.getPlayerListEntry(client.player.getUuid());
+                if (entry != null) {
+                    String value = "Ping: " + entry.getLatency() + "ms";
+                    context.drawTextWithShadow(client.textRenderer, value,
+                        visibleHudX(client, "Ping", value), visibleHudY(client, "Ping"), 0xFFE9D9FF);
+                }
+            }
+            if (isModuleEnabled("Coordinates")) {
                 var position = client.player.getBlockPos();
                 String value = "XYZ: " + position.getX() + " " + position.getY() + " " + position.getZ();
                 context.drawTextWithShadow(client.textRenderer, value,
