@@ -14,9 +14,6 @@ on:
       - ".github/workflows/windows-build.yml"
 permissions:
   contents: read
-concurrency:
-  group: hyper-client-validation-v2-${{ github.ref }}
-  cancel-in-progress: true
 jobs:
   frontend-check:
     name: Validate launcher frontend
@@ -39,6 +36,8 @@ jobs:
         with:
           node-version: 20
       - uses: dtolnay/rust-toolchain@stable
+      - name: Check Rust formatting
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
       - name: Run Rust unit tests
         run: cargo test --manifest-path src-tauri/Cargo.toml --lib --locked
       - name: Install NSIS
