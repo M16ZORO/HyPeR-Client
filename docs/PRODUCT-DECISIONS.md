@@ -35,6 +35,12 @@ The feature goal is a coherent, convenient experience comparable in breadth to e
 
 The goal is 1.8.9 through the latest stable Minecraft Java release, including intermediate versions. Legacy and modern support are equally important product goals. Use version/loader-specific adapters because Minecraft APIs and mod-loader support differ between releases. Do not claim a version is supported until its adapter builds, installs, passes automated checks, and receives in-game smoke testing.
 
+## Complete rebuild and quality standard
+
+The project is being treated as a complete rebuild from the ground up. Existing source code is an auditable starting point, not an untouchable baseline: preserve sound implementations, refactor fragile areas, and replace components whose design creates avoidable compatibility or maintenance problems. The rebuild progress baseline is 0%; this resets the rebuild tracker, not Git history.
+
+The release quality objective is zero known defects. Do not describe the software as error-free merely because it compiles or CI is green. Each component must pass code review, relevant unit/integration tests, security and data-preservation checks, compatibility checks, and in-game validation before it is marked complete. Absolute absence of all possible bugs cannot be guaranteed honestly.
+
 ## Implementation status
 
 The repository is an early beta. The decisions above are the target behavior, not a claim that the features are complete.
