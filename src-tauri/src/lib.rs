@@ -251,6 +251,9 @@ async fn download_minecraft_libraries(version_id: String) -> Result<Value, Strin
 
         match fs::symlink_metadata(&destination) {
             Ok(metadata) if metadata.file_type().is_file() => {
+                if metadata.len() > 256 * 1024 * 1024 {
+                    return Err(format!("Existing library {} exceeds the 256 MB safety limit; it was preserved.", destination.display()));
+                }
                 let bytes = fs::read(&destination)
                     .map_err(|error| format!("Could not verify existing library {}: {error}", destination.display()))?;
                 let size_matches = expected_size.is_none_or(|size| size == bytes.len() as u64);
@@ -383,6 +386,9 @@ async fn download_verified_asset(
     let destination = asset_destination(game_dir, relative_path)?;
     match fs::symlink_metadata(&destination) {
         Ok(metadata) if metadata.file_type().is_file() => {
+            if metadata.len() != expected_size {
+                return Err(format!("Existing asset {relative_path} has the wrong size and was preserved."));
+            }
             let bytes = fs::read(&destination)
                 .map_err(|error| format!("Could not verify existing asset {relative_path}: {error}"))?;
             if bytes.len() as u64 == expected_size && sha1_hex(&bytes).eq_ignore_ascii_case(expected_sha1) {
@@ -501,6 +507,9 @@ async fn download_minecraft_assets(version_id: String) -> Result<Value, String> 
     let index_destination = asset_destination(&game_dir, &index_path)?;
     match fs::symlink_metadata(&index_destination) {
         Ok(metadata) if metadata.file_type().is_file() => {
+            if metadata.len() != index_size {
+                return Err("Existing asset index has the wrong size and was preserved.".into());
+            }
             let existing = fs::read(&index_destination)
                 .map_err(|error| format!("Could not inspect existing asset index: {error}"))?;
             if existing.len() as u64 != index_size || !sha1_hex(&existing).eq_ignore_ascii_case(index_sha1) {
@@ -1103,11 +1112,14 @@ async fn ensure_java_runtime(version_id: String) -> Result<Value, String> {
                         if !item.file_type().is_file() {
                             return Err(format!("Existing Java runtime file {relative} is not a regular file; it was preserved."));
                         }
-                        let bytes = fs::read(&path)
-                            .map_err(|error| format!("Could not verify existing Java runtime file {relative}: {error}"))?;
                         let download = &entry["downloads"]["raw"];
                         let hash = download["sha1"].as_str().unwrap_or("");
                         let size = download["size"].as_u64().unwrap_or(u64::MAX);
+                        if item.len() != size {
+                            return Err(format!("Existing Java runtime file {relative} has the wrong size; it was preserved."));
+                        }
+                        let bytes = fs::read(&path)
+                            .map_err(|error| format!("Could not verify existing Java runtime file {relative}: {error}"))?;
                         if bytes.len() as u64 != size || !sha1_hex(&bytes).eq_ignore_ascii_case(hash) {
                             return Err(format!("Existing Java runtime file {relative} failed SHA-1 verification; it was preserved."));
                         }
@@ -1462,6 +1474,9 @@ async fn install_vanilla_client(version_id: String) -> Result<String, String> {
                 .map_err(|_| format!("Minecraft {version_id} already has an incomplete version directory; existing files were preserved."))?;
             if !jar_metadata.file_type().is_file() || !json_metadata.file_type().is_file() {
                 return Err("Existing Minecraft version files are not regular files; they were preserved.".into());
+            }
+            if jar_metadata.len() != expected_size || json_metadata.len() > 8 * 1024 * 1024 {
+                return Err(format!("Existing Minecraft {version_id} files have unexpected sizes; they were preserved."));
             }
             let existing_jar_bytes = fs::read(&existing_jar)
                 .map_err(|error| format!("Could not verify existing Minecraft client JAR: {error}"))?;
