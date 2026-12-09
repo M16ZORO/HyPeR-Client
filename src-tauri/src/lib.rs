@@ -13,6 +13,7 @@ pub fn run() {
             fetch_minecraft_version_details,
             resolve_minecraft_libraries,
             download_minecraft_libraries,
+            download_minecraft_assets,
             install_vanilla_client,
             search_modrinth_mods,
             install_modrinth_mod,
@@ -337,6 +338,233 @@ async fn download_minecraft_libraries(version_id: String) -> Result<Value, Strin
         "legacy_unverified_count": legacy_unverified,
         "already_present_unverified_count": already_present_unverified,
         "message": format!("Installed {installed} libraries; {already_valid} existing files passed SHA-1 verification; {already_present_unverified} existing legacy files were retained without checksum verification. {legacy_unverified} legacy artifacts did not publish SHA-1 metadata.")
+    }))
+}
+
+
+fn is_trusted_mojang_asset_url(value: &str) -> bool {
+    reqwest::Url::parse(value).is_ok_and(|url| {
+        url.scheme() == "https"
+            && url.host_str() == Some("resources.download.minecraft.net")
+            && url.port_or_known_default() == Some(443)
+            && url.username().is_empty()
+            && url.password().is_none()
+    })
+}
+
+fn asset_destination(game_dir: &std::path::Path, relative: &str) -> Result<PathBuf, String> {
+    validate_library_path(relative)?;
+    let mut destination = game_dir.to_path_buf();
+    let parts: Vec<&str> = relative.split('/').collect();
+    for part in &parts[..parts.len() - 1] {
+        destination.push(part);
+        ensure_real_directory(&destination)?;
+    }
+    destination.push(parts[parts.len() - 1]);
+    Ok(destination)
+}
+
+async fn download_verified_asset(
+    client: &reqwest::Client,
+    game_dir: &std::path::Path,
+    relative_path: &str,
+    url: &str,
+    expected_sha1: &str,
+    expected_size: u64,
+    maximum_size: u64,
+) -> Result<bool, String> {
+    validate_library_path(relative_path)?;
+    if !is_sha1(expected_sha1) || expected_size > maximum_size {
+        return Err(format!("Asset {relative_path} has invalid checksum or size metadata."));
+    }
+    let destination = asset_destination(game_dir, relative_path)?;
+    match fs::symlink_metadata(&destination) {
+        Ok(metadata) if metadata.file_type().is_file() => {
+            let bytes = fs::read(&destination)
+                .map_err(|error| format!("Could not verify existing asset {relative_path}: {error}"))?;
+            if bytes.len() as u64 == expected_size && sha1_hex(&bytes).eq_ignore_ascii_case(expected_sha1) {
+                return Ok(false);
+            }
+            return Err(format!("Existing asset {relative_path} failed integrity verification and was preserved."));
+        }
+        Ok(_) => return Err(format!("Asset destination {relative_path} is not a regular file; it was preserved.")),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(format!("Could not inspect asset destination {relative_path}: {error}")),
+    }
+
+    let mut response = client.get(url).send().await
+        .map_err(|error| format!("Could not download asset {relative_path}: {error}"))?
+        .error_for_status()
+        .map_err(|error| format!("Asset download failed for {relative_path}: {error}"))?;
+    if !is_trusted_mojang_asset_url(response.url().as_str()) {
+        return Err(format!("Asset {relative_path} redirected to an unapproved download origin."));
+    }
+    if response.content_length().is_some_and(|size| size != expected_size) {
+        return Err(format!("Asset {relative_path} response size does not match Mojang metadata."));
+    }
+    if expected_size > maximum_size {
+        return Err(format!("Asset {relative_path} exceeds its download safety limit."));
+    }
+
+    let mut bytes = Vec::with_capacity(expected_size.min(16 * 1024 * 1024) as usize);
+    while let Some(chunk) = response.chunk().await
+        .map_err(|error| format!("Could not read asset {relative_path}: {error}"))?
+    {
+        if bytes.len().saturating_add(chunk.len()) as u64 > expected_size
+            || bytes.len().saturating_add(chunk.len()) as u64 > maximum_size
+        {
+            return Err(format!("Asset {relative_path} exceeded its declared or maximum download size."));
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    if bytes.len() as u64 != expected_size || !sha1_hex(&bytes).eq_ignore_ascii_case(expected_sha1) {
+        return Err(format!("Asset {relative_path} failed size or SHA-1 integrity verification; it was not installed."));
+    }
+
+    let parent = destination.parent().ok_or("Asset destination has no parent directory.")?;
+    let filename = destination.file_name().and_then(|name| name.to_str())
+        .ok_or("Asset destination filename is invalid.")?;
+    let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
+    let temporary = parent.join(format!(".{filename}.{}.{nonce}.download", std::process::id()));
+    let mut file = OpenOptions::new().write(true).create_new(true).open(&temporary)
+        .map_err(|error| format!("Could not create temporary asset file: {error}"))?;
+    if let Err(error) = file.write_all(&bytes).and_then(|_| file.sync_all()) {
+        drop(file);
+        let _ = fs::remove_file(&temporary);
+        return Err(format!("Could not write temporary asset {relative_path}: {error}"));
+    }
+    drop(file);
+    if let Err(error) = fs::rename(&temporary, &destination) {
+        let _ = fs::remove_file(&temporary);
+        return Err(format!("Could not finalize asset {relative_path}: {error}"));
+    }
+    Ok(true)
+}
+
+#[tauri::command]
+async fn download_minecraft_assets(version_id: String) -> Result<Value, String> {
+    if !safe_version(&version_id) {
+        return Err("Invalid Minecraft version identifier.".into());
+    }
+    let metadata = fetch_minecraft_version_details(version_id.clone()).await?;
+    let index = &metadata["assetIndex"];
+    let index_id = index["id"].as_str().ok_or("Minecraft metadata has no asset-index identifier.")?;
+    if !safe_version(index_id) {
+        return Err("Minecraft metadata contains an unsafe asset-index identifier.".into());
+    }
+    let index_url = index["url"].as_str().ok_or("Minecraft metadata has no asset-index URL.")?;
+    let index_sha1 = index["sha1"].as_str().ok_or("Minecraft metadata has no asset-index SHA-1 checksum.")?;
+    let index_size = index["size"].as_u64().ok_or("Minecraft metadata has no valid asset-index size.")?;
+    if !is_trusted_mojang_metadata_url(index_url) || !is_sha1(index_sha1)
+        || index_size == 0 || index_size > 32 * 1024 * 1024
+    {
+        return Err("Minecraft asset-index metadata failed URL, checksum, or size validation.".into());
+    }
+
+    let game_dir = PathBuf::from(get_game_directory()?);
+    ensure_real_directory(&game_dir)?;
+    let client = http_client()?;
+    let mut response = client.get(index_url).send().await
+        .map_err(|error| format!("Could not download Minecraft asset index: {error}"))?
+        .error_for_status()
+        .map_err(|error| format!("Minecraft asset-index request failed: {error}"))?;
+    if !is_trusted_mojang_metadata_url(response.url().as_str()) {
+        return Err("Minecraft asset index redirected to an unapproved origin.".into());
+    }
+    if response.content_length().is_some_and(|size| size != index_size) {
+        return Err("Minecraft asset-index response size does not match Mojang metadata.".into());
+    }
+    let mut index_bytes = Vec::with_capacity(index_size as usize);
+    while let Some(chunk) = response.chunk().await
+        .map_err(|error| format!("Could not read Minecraft asset index: {error}"))?
+    {
+        if index_bytes.len().saturating_add(chunk.len()) as u64 > index_size {
+            return Err("Minecraft asset index exceeded its declared size.".into());
+        }
+        index_bytes.extend_from_slice(&chunk);
+    }
+    if index_bytes.len() as u64 != index_size || !sha1_hex(&index_bytes).eq_ignore_ascii_case(index_sha1) {
+        return Err("Minecraft asset index failed size or SHA-1 integrity verification.".into());
+    }
+    let asset_index: Value = serde_json::from_slice(&index_bytes)
+        .map_err(|error| format!("Minecraft asset index contains invalid JSON: {error}"))?;
+    let objects = asset_index["objects"].as_object()
+        .ok_or("Minecraft asset index does not contain an objects map.")?;
+    if objects.len() > 500_000 {
+        return Err("Minecraft asset index contains too many objects.".into());
+    }
+
+    let index_path = format!("assets/indexes/{index_id}.json");
+    let index_destination = asset_destination(&game_dir, &index_path)?;
+    match fs::symlink_metadata(&index_destination) {
+        Ok(metadata) if metadata.file_type().is_file() => {
+            let existing = fs::read(&index_destination)
+                .map_err(|error| format!("Could not inspect existing asset index: {error}"))?;
+            if existing.len() as u64 != index_size || !sha1_hex(&existing).eq_ignore_ascii_case(index_sha1) {
+                return Err("Existing asset index failed integrity verification and was preserved.".into());
+            }
+        }
+        Ok(_) => return Err("Asset-index destination is not a regular file; it was preserved.".into()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            let parent = index_destination.parent().ok_or("Asset-index destination has no parent directory.")?;
+            let filename = index_destination.file_name().and_then(|name| name.to_str())
+                .ok_or("Asset-index filename is invalid.")?;
+            let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
+            let temporary = parent.join(format!(".{filename}.{}.{nonce}.download", std::process::id()));
+            let mut file = OpenOptions::new().write(true).create_new(true).open(&temporary)
+                .map_err(|error| format!("Could not create temporary asset-index file: {error}"))?;
+            if let Err(error) = file.write_all(&index_bytes).and_then(|_| file.sync_all()) {
+                drop(file);
+                let _ = fs::remove_file(&temporary);
+                return Err(format!("Could not write asset index: {error}"));
+            }
+            drop(file);
+            if let Err(error) = fs::rename(&temporary, &index_destination) {
+                let _ = fs::remove_file(&temporary);
+                return Err(format!("Could not finalize asset index: {error}"));
+            }
+        }
+        Err(error) => return Err(format!("Could not inspect asset-index destination: {error}")),
+    }
+
+    let mut total_size = 0u64;
+    for object in objects.values() {
+        let hash = object["hash"].as_str().ok_or("An asset object has no SHA-1 hash.")?;
+        let size = object["size"].as_u64().ok_or("An asset object has no valid size.")?;
+        if !is_sha1(hash) || size > 100 * 1024 * 1024 {
+            return Err("Minecraft asset index contains an invalid hash or an asset larger than 100 MB.".into());
+        }
+        total_size = total_size.checked_add(size).ok_or("Minecraft asset size total overflowed.")?;
+        if total_size > 8 * 1024 * 1024 * 1024 {
+            return Err("Minecraft asset set exceeds the 8 GB installation safety limit.".into());
+        }
+    }
+
+    let mut downloaded = 0usize;
+    let mut already_valid = 0usize;
+    for object in objects.values() {
+        let hash = object["hash"].as_str().ok_or("An asset object has no SHA-1 hash.")?;
+        let size = object["size"].as_u64().ok_or("An asset object has no valid size.")?;
+        let relative = format!("assets/objects/{}/{}", &hash[..2], hash);
+        let url = format!("https://resources.download.minecraft.net/{}/{}", &hash[..2], hash);
+        if !is_trusted_mojang_asset_url(&url) {
+            return Err("Minecraft asset object URL failed origin validation.".into());
+        }
+        if download_verified_asset(&client, &game_dir, &relative, &url, hash, size, 100 * 1024 * 1024).await? {
+            downloaded += 1;
+        } else {
+            already_valid += 1;
+        }
+    }
+
+    Ok(serde_json::json!({
+        "version": version_id,
+        "asset_index": index_id,
+        "asset_count": objects.len(),
+        "downloaded_count": downloaded,
+        "already_valid_count": already_valid,
+        "total_size": total_size,
+        "message": format!("Downloaded {downloaded} verified assets for Minecraft {version_id}; {already_valid} existing assets passed SHA-1 verification.")
     }))
 }
 
