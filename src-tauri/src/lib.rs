@@ -247,12 +247,11 @@ fn profile_game_directory(profile_id: &str) -> Result<PathBuf, String> {
     if !safe_profile_id(profile_id) {
         return Err("Invalid profile identifier.".into());
     }
-    let base = env::var_os("APPDATA").map(PathBuf::from)
-        .or_else(|| env::var_os("USERPROFILE").map(|p| PathBuf::from(p).join("AppData/Roaming")))
-        .ok_or("Could not locate the Windows application data directory")?;
-    let path = base.join("HyPeR Client").join("instances").join(profile_id).join(".minecraft");
-    fs::create_dir_all(&path).map_err(|e| format!("Could not create profile game directory: {e}"))?;
-    Ok(path)
+    // Profiles intentionally share the standard Minecraft game directory.
+    // Profile-specific preferences (version, memory, and selected mods) are
+    // stored separately by the launcher; game assets and installed files are shared.
+    PathBuf::from(get_game_directory()?).canonicalize()
+        .map_err(|e| format!("Could not resolve the shared Minecraft game directory: {e}"))
 }
 
 #[tauri::command]
