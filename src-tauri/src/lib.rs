@@ -794,10 +794,7 @@ try {
             let _ = fs::remove_dir_all(&staging);
             return Err(error);
         }
-        let mut archive = libraries_root.clone();
-        for part in relative.split('/') {
-            archive.push(part);
-        }
+        let archive = asset_destination(&game_dir, &format!("libraries/{relative}"))?;
         let metadata = match fs::symlink_metadata(&archive) {
             Ok(metadata) if metadata.file_type().is_file() => metadata,
             Ok(_) => {
@@ -1471,7 +1468,9 @@ async fn build_launch_plan(version_id: String, profile_id: Option<String>, memor
         None => PathBuf::from(get_game_directory()?),
     };
     ensure_real_directory(&game_dir)?;
-    let version_dir = game_dir.join("versions").join(&version_id);
+    let versions_root = game_dir.join("versions");
+    ensure_real_directory(&versions_root)?;
+    let version_dir = versions_root.join(&version_id);
     ensure_real_directory(&version_dir)?;
     let metadata = fetch_minecraft_version_details(version_id.clone()).await?;
     let client_download = &metadata["downloads"]["client"];
@@ -1503,10 +1502,7 @@ async fn build_launch_plan(version_id: String, profile_id: Option<String>, memor
             native_artifacts.push(artifact.clone());
             continue;
         }
-        let mut path = game_dir.join("libraries");
-        for part in relative.split('/') {
-            path.push(part);
-        }
+        let path = asset_destination(&game_dir, &format!("libraries/{relative}"))?;
         let stat = fs::symlink_metadata(&path)
             .map_err(|_| format!("Minecraft library {relative} is missing. Run Prepare Selected Version first."))?;
         if !stat.file_type().is_file() || stat.len() > 256 * 1024 * 1024 {
@@ -1543,7 +1539,10 @@ async fn build_launch_plan(version_id: String, profile_id: Option<String>, memor
     let asset_index_id = asset_index["id"].as_str().ok_or("Minecraft metadata has no asset-index identifier.")?;
     let asset_index_hash = asset_index["sha1"].as_str().ok_or("Minecraft metadata has no asset-index checksum.")?;
     let asset_index_size = asset_index["size"].as_u64().ok_or("Minecraft metadata has no asset-index size.")?;
-    let asset_index_path = game_dir.join("assets").join("indexes").join(format!("{asset_index_id}.json"));
+    if !safe_version(asset_index_id) {
+        return Err("Minecraft asset-index identifier is unsafe.".into());
+    }
+    let asset_index_path = asset_destination(&game_dir, &format!("assets/indexes/{asset_index_id}.json"))?;
     let asset_index_stat = fs::symlink_metadata(&asset_index_path)
         .map_err(|_| "Minecraft asset index is missing. Run Prepare Selected Version first.")?;
     if !asset_index_stat.file_type().is_file() || asset_index_stat.len() != asset_index_size
@@ -1560,7 +1559,10 @@ async fn build_launch_plan(version_id: String, profile_id: Option<String>, memor
     let logging_argument = metadata["logging"]["client"]["argument"].as_str();
     let logging_file = &metadata["logging"]["client"]["file"];
     let logging_path = if let Some(id) = logging_file["id"].as_str() {
-        let path = game_dir.join("assets").join("log_configs").join(id);
+        if !safe_version(id) {
+            return Err("Minecraft logging configuration identifier is unsafe.".into());
+        }
+        let path = asset_destination(&game_dir, &format!("assets/log_configs/{id}"))?;
         let hash = logging_file["sha1"].as_str().ok_or("Minecraft logging metadata has no SHA-1 checksum.")?;
         let size = logging_file["size"].as_u64().ok_or("Minecraft logging metadata has no size.")?;
         let stat = fs::symlink_metadata(&path)
