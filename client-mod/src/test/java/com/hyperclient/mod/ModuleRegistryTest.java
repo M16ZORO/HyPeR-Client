@@ -53,6 +53,13 @@ final class ModuleRegistryTest {
     }
 
     @Test
+    void stableIdentifiersResolveIndependentlyOfDisplayNames() {
+        assertEquals("auto-sprint", ModuleRegistry.findById("auto-sprint").id());
+        assertEquals("ping-display", ModuleRegistry.findById("ping-display").id());
+        assertNull(ModuleRegistry.findById("not-a-module"));
+    }
+
+    @Test
     void coreModuleDefaultsRemainPredictable() {
         assertTrue(find("keystrokes").enabledByDefault());
         assertTrue(find("fps-counter").enabledByDefault());
