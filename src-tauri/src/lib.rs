@@ -824,6 +824,20 @@ try {
             let _ = fs::remove_dir_all(&staging);
             return Err(error);
         }
+        if let Some(excludes) = artifact["extract_excludes"].as_array() {
+            for exclude in excludes {
+                let Some(exclude) = exclude.as_str() else {
+                    let _ = fs::remove_file(&script_path);
+                    let _ = fs::remove_dir_all(&staging);
+                    return Err("Native archive exclusion metadata contains a non-string entry.".into());
+                };
+                if let Err(error) = validate_native_archive_entry(exclude) {
+                    let _ = fs::remove_file(&script_path);
+                    let _ = fs::remove_dir_all(&staging);
+                    return Err(error);
+                }
+            }
+        }
         let archive = asset_destination(&game_dir, &format!("libraries/{relative}"))?;
         let metadata = match fs::symlink_metadata(&archive) {
             Ok(metadata) if metadata.file_type().is_file() => metadata,
