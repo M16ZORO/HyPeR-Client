@@ -668,9 +668,10 @@ mod tests {
         for name in ["Hypixel", "My Survival Server", "PvP #1"] {
             assert!(safe_server_name(name), "expected {name:?} to be accepted");
         }
-        for name in ["", "   ", &"x".repeat(49), "bad\\nname"] {
+        for name in ["", "   ", &"x".repeat(49)] {
             assert!(!safe_server_name(name), "expected {name:?} to be rejected");
         }
+        assert!(!safe_server_name(&format!("bad{}name", char::from(10))));
         for address in ["play.example.com", "play.example.com:25565", "127.0.0.1:25565", "[2001:db8::1]:25565", "::1"] {
             assert!(safe_server_address(address), "expected {address:?} to be accepted");
         }
