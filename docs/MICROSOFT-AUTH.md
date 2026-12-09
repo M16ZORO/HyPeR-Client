@@ -15,6 +15,10 @@ HyPeR Client uses Microsoft's official OAuth device-code flow. It must never ask
 
 The client ID is an application identifier, not a password. Do not put a client secret in the desktop app. A desktop public client cannot safely keep a client secret.
 
+## Multiple Microsoft accounts
+
+The launcher must support adding more than one Microsoft account, selecting an active account, and signing out of an individual account. Each account's credentials must be stored separately using Windows-protected secure storage (for example, Windows Credential Manager or DPAPI-backed storage), never browser localStorage or logs. Account switching must not mix player UUIDs, XUIDs, entitlements, or tokens.
+
 ## Authentication sequence
 
 The implementation must use the Microsoft `consumers` authority and request the `XboxLive.signin offline_access` scopes through the official device authorization flow. It then exchanges the Microsoft access token through Xbox Live, XSTS, and Minecraft Services. Sign-in is complete only after Minecraft Services returns a valid Java profile and the account's Java entitlement.
@@ -23,7 +27,7 @@ No password prompt, third-party token seller, offline/cracked identity, or hard-
 
 ## Current status
 
-The app registration/client ID is still required from the project owner. The UI must remain clearly marked **Not connected** until a full Microsoft + Xbox + Minecraft entitlement check succeeds.
+The app registration/client ID is still required from the project owner. Multiple-account support is a maintainer requirement but is not yet implemented. The UI must remain clearly marked **Not connected** until a full Microsoft + Xbox + Minecraft entitlement check succeeds.
 
 ## Development attribution
 
