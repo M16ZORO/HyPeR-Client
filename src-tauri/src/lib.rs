@@ -39,7 +39,7 @@ async fn fetch_minecraft_manifest() -> Result<Value, String> {
     if !response.status().is_success() {
         return Err(format!("Mojang returned HTTP {}", response.status()));
     }
-    response.json::<Value>().await.map_err(|e| format!("Invalid Mojang manifest: {e}"))
+    read_json_limited(response, 16 * 1024 * 1024, "Mojang version manifest").await
 }
 
 #[tauri::command]
@@ -70,7 +70,7 @@ async fn search_modrinth_mods(query: String, game_version: Option<String>, loade
     let response = client.get("https://api.modrinth.com/v2/search").query(&params).send().await
         .map_err(|e| format!("Could not reach Modrinth: {e}"))?;
     if !response.status().is_success() { return Err(format!("Modrinth returned HTTP {}", response.status())); }
-    response.json::<Value>().await.map_err(|e| format!("Invalid Modrinth response: {e}"))
+    read_json_limited(response, 8 * 1024 * 1024, "Modrinth search response").await
 }
 
 #[tauri::command]
@@ -83,11 +83,11 @@ async fn install_modrinth_mod(project_id: String, game_version: String, loader: 
     }
 
     let client = http_client()?;
-    let response: Value = client.get(format!("https://api.modrinth.com/v2/project/{project_id}/version"))
+    let version_response = client.get(format!("https://api.modrinth.com/v2/project/{project_id}/version"))
         .query(&[("game_versions", serde_json::to_string(&vec![game_version.clone()]).map_err(|e| format!("Could not encode game version: {e}"))?), ("loaders", serde_json::to_string(&vec![loader.clone()]).map_err(|e| format!("Could not encode loader: {e}"))?)])
         .send().await.map_err(|e| format!("Could not reach Modrinth: {e}"))?
-        .error_for_status().map_err(|e| format!("Modrinth version lookup failed: {e}"))?
-        .json().await.map_err(|e| format!("Invalid Modrinth version response: {e}"))?;
+        .error_for_status().map_err(|e| format!("Modrinth version lookup failed: {e}"))?;
+    let response = read_json_limited(version_response, 16 * 1024 * 1024, "Modrinth project versions").await?;
 
     let versions = response.as_array().ok_or("Modrinth returned no compatible versions")?;
     let file = versions.iter().find_map(|v| v["files"].as_array()?.iter()
@@ -675,6 +675,29 @@ fn http_client() -> Result<reqwest::Client, String> {
         .build().map_err(|e| format!("Could not initialize network client: {e}"))
 }
 
+
+async fn read_json_limited(
+    mut response: reqwest::Response,
+    maximum_bytes: usize,
+    source: &str,
+) -> Result<Value, String> {
+    if response.content_length().is_some_and(|length| length > maximum_bytes as u64) {
+        return Err(format!("{source} exceeds the {} MB safety limit.", maximum_bytes / (1024 * 1024)));
+    }
+
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await
+        .map_err(|error| format!("Could not read {source}: {error}"))?
+    {
+        if bytes.len().saturating_add(chunk.len()) > maximum_bytes {
+            return Err(format!("{source} exceeds the {} MB safety limit.", maximum_bytes / (1024 * 1024)));
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+
+    serde_json::from_slice(&bytes)
+        .map_err(|error| format!("{source} contains invalid JSON: {error}"))
+}
 
 #[cfg(test)]
 mod tests {
