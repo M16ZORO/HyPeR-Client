@@ -1001,10 +1001,15 @@ async fn ensure_java_runtime(version_id: String) -> Result<Value, String> {
                             .map_err(|_| format!("Existing Java runtime link {relative} is missing; the runtime was preserved."))?;
                         let target_item = fs::symlink_metadata(&target_path)
                             .map_err(|_| format!("Existing Java runtime link target for {relative} is missing; the runtime was preserved."))?;
-                        if !item.file_type().is_file() || !target_item.file_type().is_file()
-                            || fs::read(&path).ok() != fs::read(&target_path).ok()
-                        {
+                        if !item.file_type().is_file() || !target_item.file_type().is_file() {
                             return Err(format!("Existing Java runtime link {relative} failed verification; it was preserved."));
+                        }
+                        let link_bytes = fs::read(&path)
+                            .map_err(|error| format!("Could not verify existing Java runtime link {relative}: {error}"))?;
+                        let target_bytes = fs::read(&target_path)
+                            .map_err(|error| format!("Could not verify Java runtime link target for {relative}: {error}"))?;
+                        if link_bytes != target_bytes {
+                            return Err(format!("Existing Java runtime link {relative} differs from its target; it was preserved."));
                         }
                     }
                     _ => return Err(format!("Existing Java runtime contains an unsupported entry type at {relative}.")),
@@ -1039,6 +1044,7 @@ async fn ensure_java_runtime(version_id: String) -> Result<Value, String> {
     let staging = platform_dir.join(format!(".hyper-runtime-{}-{nonce}", std::process::id()));
     fs::create_dir(&staging)
         .map_err(|error| format!("Could not create Java runtime staging directory: {error}"))?;
+    let mut runtime_links = Vec::<(String, String)>::new();
     for (relative, entry) in files {
         if validate_library_path(relative).is_err() {
             let _ = fs::remove_dir_all(&staging);
@@ -1067,37 +1073,48 @@ async fn ensure_java_runtime(version_id: String) -> Result<Value, String> {
             }
             Some("link") => {
                 let target = entry["target"].as_str().unwrap_or("");
-                let mut source = staging.clone();
-                for part in target.split('/') {
-                    source.push(part);
+                if relative.eq_ignore_ascii_case("bin/java.exe") {
+                    manifest_has_java = true;
                 }
-                let source_metadata = match fs::symlink_metadata(&source) {
-                    Ok(metadata) if metadata.file_type().is_file() => metadata,
-                    _ => {
-                        let _ = fs::remove_dir_all(&staging);
-                        return Err(format!("Java runtime link target for {relative} is missing or is not a regular file."));
-                    }
-                };
-                let _ = source_metadata;
-                let mut link_destination = staging.clone();
-                for part in relative.split('/') {
-                    link_destination.push(part);
-                }
-                if let Some(parent) = link_destination.parent() {
-                    if let Err(error) = fs::create_dir_all(parent) {
-                        let _ = fs::remove_dir_all(&staging);
-                        return Err(format!("Could not create Java runtime link directory: {error}"));
-                    }
-                }
-                if let Err(error) = fs::copy(&source, &link_destination) {
-                    let _ = fs::remove_dir_all(&staging);
-                    return Err(format!("Could not materialize Java runtime link {relative}: {error}"));
-                }
+                runtime_links.push((relative.to_string(), target.to_string()));
             }
             _ => {
                 let _ = fs::remove_dir_all(&staging);
                 return Err(format!("Mojang Java runtime contains an unsupported entry type at {relative}."));
             }
+        }
+    }
+    for (relative, target) in runtime_links {
+        let mut source = staging.clone();
+        for part in target.split('/') {
+            source.push(part);
+        }
+        match fs::symlink_metadata(&source) {
+            Ok(metadata) if metadata.file_type().is_file() => {}
+            _ => {
+                let _ = fs::remove_dir_all(&staging);
+                return Err(format!("Java runtime link target for {relative} is missing or is not a regular file."));
+            }
+        }
+        let mut link_destination = staging.clone();
+        for part in relative.split('/') {
+            link_destination.push(part);
+        }
+        if let Some(parent) = link_destination.parent() {
+            let mut current = staging.clone();
+            let relative_parent = parent.strip_prefix(&staging)
+                .map_err(|_| "Java runtime link destination escaped its staging directory.")?;
+            for component in relative_parent.components() {
+                current.push(component.as_os_str());
+                if let Err(error) = ensure_real_directory(&current) {
+                    let _ = fs::remove_dir_all(&staging);
+                    return Err(error);
+                }
+            }
+        }
+        if let Err(error) = fs::copy(&source, &link_destination) {
+            let _ = fs::remove_dir_all(&staging);
+            return Err(format!("Could not materialize Java runtime link {relative}: {error}"));
         }
     }
     let staged_java = staging.join("bin").join("java.exe");
