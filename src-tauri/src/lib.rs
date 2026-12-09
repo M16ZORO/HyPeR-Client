@@ -455,20 +455,82 @@ fn minecraft_rule_matches(rule: &Value, platform: &MinecraftPlatform) -> Result<
 // Unknown regular-expression operators fail closed rather than selecting the wrong native.
 fn simple_metadata_pattern_matches(pattern: &str, value: &str) -> Result<bool, String> {
     let anchored = pattern.starts_with('^');
-    let body = pattern.strip_prefix('^').unwrap_or(pattern);
-    let mut literal = String::new();
-    let mut chars = body.chars().peekable();
-    let mut exact = false;
-    while let Some(ch) = chars.next() {
-        match ch {
-            '\\' => {
-                let escaped = chars.next().ok_or("Incomplete platform version pattern.")?;
-                if !matches!(escaped, '.' | '-' | '_' | '+' | '\\') {
-                    return Err("Unsupported platform version pattern.".into());
-                }
-                literal.push(escaped);
-            }
-            ' -> Result<(), String> {
+    let mut body = pattern.strip_prefix('^').unwrap_or(pattern);
+    let exact = body.ends_with('$');
+    if exact { body = &body[..body.len() - 1]; }
+    let wildcard_prefix = body.ends_with(".*");
+    if wildcard_prefix { body = &body[..body.len() - 2]; }
+    let literal = body.replace("\\.", ".").replace("\\-", "-").replace("\\_", "_");
+    if literal.chars().any(|ch| matches!(ch, '*' | '+' | '?' | '[' | ']' | '(' | ')' | '{' | '}' | '|')) {
+        return Err("Unsupported platform version pattern.".into());
+    }
+    Ok(if exact { value == literal } else if anchored || wildcard_prefix {
+        value.starts_with(&literal)
+    } else {
+        value.contains(&literal)
+    })
+}
+
+fn selected_native_classifier(library: &Value, platform: &MinecraftPlatform) -> Result<Option<String>, String> {
+    let Some(template) = library["natives"][platform.os.as_str()].as_str() else { return Ok(None); };
+    let classifier = template.replace(&format!("\${{arch}}"), &platform.arch);
+    if classifier.is_empty() || classifier.contains('/') || classifier.contains('\\') {
+        return Err("Minecraft metadata contains an invalid native classifier.".into());
+    }
+    if !library["downloads"]["classifiers"][classifier.as_str()].is_object() {
+        return Err(format!("Minecraft metadata is missing native classifier {classifier}."));
+    }
+    Ok(Some(classifier))
+}
+
+fn validate_library_path(path: &str) -> Result<(), String> {
+    if path.is_empty() || path.len() > 512 || path.starts_with('/') || path.contains('\\') {
+        return Err("Unsafe Minecraft library destination path.".into());
+    }
+    if path.split('/').any(|part| part.is_empty() || part == "." || part == ".."
+        || part.contains(':') || part.chars().any(char::is_control)) {
+        return Err("Minecraft library path traversal was rejected.".into());
+    }
+    Ok(())
+}
+
+fn is_trusted_minecraft_library_url(value: &str) -> bool {
+    reqwest::Url::parse(value).is_ok_and(|url| {
+        url.scheme() == "https"
+            && matches!(url.host_str(),
+                Some("libraries.minecraft.net")
+                | Some("repo.maven.apache.org")
+                | Some("repo1.maven.org"))
+            && url.port_or_known_default() == Some(443)
+            && url.username().is_empty()
+            && url.password().is_none()
+    })
+}
+
+fn legacy_library_artifact(library: &Value, coordinate: &str) -> Result<Option<(String, String)>, String> {
+    let parts: Vec<&str> = coordinate.split(':').collect();
+    if !(parts.len() == 3 || parts.len() == 4)
+        || parts.iter().any(|part| part.is_empty() || part.contains('/') || part.contains('\\')
+            || *part == "." || *part == "..")
+    {
+        return Err(format!("Invalid Maven library coordinate: {coordinate}"));
+    }
+    let group = parts[0].replace('.', "/");
+    if group.split('/').any(|part| part.is_empty()) {
+        return Err(format!("Invalid Maven group in library coordinate: {coordinate}"));
+    }
+    let classifier = if parts.len() == 4 { format!("-{}", parts[3]) } else { String::new() };
+    let path = format!("{}/{}/{}/{}-{}{}.jar", group, parts[1], parts[2], parts[1], parts[2], classifier);
+    validate_library_path(&path)?;
+    let base = library["url"].as_str().unwrap_or("https://libraries.minecraft.net/");
+    let url = format!("{}/{}", base.trim_end_matches('/'), path);
+    if !is_trusted_minecraft_library_url(&url) {
+        return Err(format!("Unapproved Maven repository for library {coordinate}."));
+    }
+    Ok(Some((path, url)))
+}
+
+fn ensure_real_directory(path: &std::path::Path) -> Result<(), String> {
     match fs::symlink_metadata(path) {
         Ok(metadata) if metadata.file_type().is_dir() => Ok(()),
         Ok(_) => Err(format!("{} is not a real directory; it was preserved.", path.display())),
