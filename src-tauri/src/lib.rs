@@ -595,6 +595,7 @@ async fn extract_minecraft_natives(version_id: String) -> Result<String, String>
     let artifacts = resolved["libraries"].as_array()
         .ok_or("Resolved Minecraft library list is invalid.")?;
     let native_artifacts: Vec<&Value> = artifacts.iter().filter(|artifact| artifact["native"] == true).collect();
+    let native_count = native_artifacts.len();
     if native_artifacts.is_empty() {
         return Ok(format!("No native libraries are required for Minecraft {version_id} on this platform."));
     }
@@ -709,6 +710,25 @@ try {
             let _ = fs::remove_dir_all(&staging);
             return Err("A native archive exceeds the 256 MB safety limit.".into());
         }
+        let archive_bytes = match fs::read(&archive) {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                let _ = fs::remove_file(&script_path);
+                let _ = fs::remove_dir_all(&staging);
+                return Err(format!("Could not read native archive {}: {error}", archive.display()));
+            }
+        };
+        let expected_hash = artifact["sha1"].as_str().unwrap_or("");
+        let expected_size = artifact["size"].as_u64().unwrap_or(0);
+        if !is_sha1(expected_hash) || expected_size != metadata.len()
+            || !sha1_hex(&archive_bytes).eq_ignore_ascii_case(expected_hash)
+            || !archive_bytes.starts_with(b"PK\\x03\\x04")
+        {
+            let _ = fs::remove_file(&script_path);
+            let _ = fs::remove_dir_all(&staging);
+            return Err(format!("Native archive {} failed SHA-1, size, or ZIP-signature verification.", archive.display()));
+        }
+        drop(archive_bytes);
 
         let output = Command::new("powershell.exe")
             .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"])
@@ -741,7 +761,7 @@ try {
         let _ = fs::remove_dir_all(&staging);
         return Err(format!("Could not finalize native libraries; existing game files were preserved: {error}"));
     }
-    Ok(format!("Extracted {} verified native archives to {}", native_artifacts.len(), destination.display()))
+    Ok(format!("Extracted {native_count} verified native archives to {}", destination.display()))
 }
 
 #[tauri::command]
@@ -1765,7 +1785,7 @@ async fn read_json_limited(
 
 #[cfg(test)]
 mod tests {
-    use super::{is_sha1, is_trusted_mojang_game_download_url, is_trusted_mojang_metadata_url, is_trusted_modrinth_download_url, parse_java_major, required_java_major, safe_mod_filename, safe_profile_id, safe_version, sha1_hex};
+    use super::{is_sha1, is_trusted_mojang_game_download_url, is_trusted_mojang_metadata_url, is_trusted_modrinth_download_url, parse_java_major, required_java_major, safe_mod_filename, safe_profile_id, safe_version, sha1_hex, validate_native_archive_entry};
 
     #[test]
     fn resolves_library_rules_and_rejects_unsafe_paths() {
@@ -1929,6 +1949,16 @@ mod tests {
     fn rejects_path_separators_and_argument_injection_characters() {
         for value in ["../1.21.4", "1.21.4/../../mods", "1.21.4\\\\evil", "1.21.4 --help", "1.21.4;whoami", "1.21.4\\n"] {
             assert!(!safe_version(value), "expected {value:?} to be rejected");
+        }
+    }
+
+    #[test]
+    fn native_archive_entry_paths_reject_traversal_and_absolute_paths() {
+        for path in ["../outside.dll", "folder/../../outside.dll", "/root.dll", "C:/windows.dll", "folder\\..\\outside.dll", "folder//file.dll", "folder/./file.dll"] {
+            assert!(validate_native_archive_entry(path).is_err(), "expected {path:?} to be rejected");
+        }
+        for path in ["lwjgl.dll", "org/lwjgl/lwjgl.dll", "META-INF/INDEX.LIST", "native/"] {
+            assert!(validate_native_archive_entry(path).is_ok(), "expected {path:?} to be accepted");
         }
     }
 
