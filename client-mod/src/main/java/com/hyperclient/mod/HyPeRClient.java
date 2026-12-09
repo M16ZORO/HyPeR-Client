@@ -169,6 +169,13 @@ public final class HyPeRClient implements ClientModInitializer {
                 if (client.currentScreen == null) client.setScreen(new HyPeRMenuScreen());
                 else if (client.currentScreen instanceof HyPeRMenuScreen) client.setScreen(null);
             }
+            if (client.player != null && isModuleEnabled("Auto Sprint")) {
+                boolean shouldSprint = client.options.forwardKey.isPressed()
+                    && !client.options.sneakKey.isPressed()
+                    && !client.player.isUsingItem()
+                    && client.player.getHungerManager().getFoodLevel() > 6;
+                client.player.setSprinting(shouldSprint);
+            }
         });
         HudRenderCallback.EVENT.register((context, tickCounter) -> {
             MinecraftClient client = MinecraftClient.getInstance();
