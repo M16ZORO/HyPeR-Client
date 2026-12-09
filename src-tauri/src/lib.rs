@@ -306,7 +306,10 @@ fn valid_server_port(value: &str) -> bool {
 fn read_saved_servers() -> Result<Vec<SavedServer>, String> {
     let path = server_store_path()?;
     if !path.exists() { return Ok(Vec::new()); }
-    let metadata = fs::metadata(&path).map_err(|e| format!("Could not inspect saved servers: {e}"))?;
+    let metadata = fs::symlink_metadata(&path).map_err(|e| format!("Could not inspect saved servers: {e}"))?;
+    if !metadata.file_type().is_file() {
+        return Err("Saved server list is not a regular file; the original entry was preserved.".into());
+    }
     if metadata.len() > 1024 * 1024 {
         return Err("Saved server list exceeds the 1 MB safety limit.".into());
     }
@@ -668,9 +671,11 @@ mod tests {
         for name in ["Hypixel", "My Survival Server", "PvP #1"] {
             assert!(safe_server_name(name), "expected {name:?} to be accepted");
         }
-        for name in ["", "   ", &"x".repeat(49)] {
+        for name in ["", "   "] {
             assert!(!safe_server_name(name), "expected {name:?} to be rejected");
         }
+        let oversized_name = "x".repeat(49);
+        assert!(!safe_server_name(&oversized_name));
         assert!(!safe_server_name(&format!("bad{}name", char::from(10))));
         for address in ["play.example.com", "play.example.com:25565", "127.0.0.1:25565", "[2001:db8::1]:25565", "::1"] {
             assert!(safe_server_address(address), "expected {address:?} to be accepted");
