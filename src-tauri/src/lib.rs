@@ -205,7 +205,7 @@ fn set_profile_mod_enabled(profile_id: String, filename: String, enabled: bool) 
     if !metadata.file_type().is_file() {
         return Err("The selected mod entry is not a regular file.".into());
     }
-    if destination.exists() {
+    if fs::symlink_metadata(&destination).is_ok() {
         return Err("A file already exists at the requested mod state; no file was overwritten.".into());
     }
     fs::rename(&source, &destination)
