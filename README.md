@@ -1,6 +1,6 @@
 # HyPeR Client
 
-[![Beta](https://img.shields.io/badge/status-BETA-orange)](#beta-status) [![Development progress](https://img.shields.io/badge/development%20progress-32%25-blue)](#development-progress)
+[![Beta](https://img.shields.io/badge/status-BETA-orange)](#beta-status) [![Development progress](https://img.shields.io/badge/development%20progress-0%25-blue)](#development-progress)
 
 **ONE LAUNCHER. EVERY PLAYSTYLE.** HyPeR Client is a Windows-first, all-in-one Minecraft: Java Edition client project with a black and neon-purple pixelated identity. The goal is to combine the launcher, in-game client menu, HUD, mod management, performance tools, profiles, and multiplayer conveniences into one integrated experience.
 
@@ -51,15 +51,21 @@ Different Minecraft generations require different loader and API integrations. H
 
 These are accepted product requirements, not proof that every feature is complete.
 
-## Current development status
+## Complete rebuild
 
-### Development progress
+HyPeR Client is entering a **complete, ground-up rebuild and quality-hardening cycle**. The project progress baseline is reset to **0% for this rebuild**; this does not erase Git history or discard the existing repository. Existing code and documentation are reference material to audit, retain where sound, refactor where needed, and replace where necessary.
 
-**Estimated overall development progress: 32% complete toward the planned full build (approximately 68% remaining).** This is a maintainer-facing development estimate, not a measured test-coverage score or a claim that the launcher is release-ready. The remaining work includes official Microsoft/Minecraft authentication, complete game installation and launching, applying profile-specific mod selections at launch, the all-in-one in-game module framework, broad version/loader compatibility, remaining launcher features, and end-to-end Windows testing. This percentage will be revised as features are implemented and verified.
+The quality objective is **zero known defects at release**. Every component must be reviewed, tested, and verified before it is marked complete. No software project can honestly be guaranteed absolutely error-free, so HyPeR will not claim that status until the applicable automated checks, clean-install/upgrade checks, compatibility checks, and real gameplay validation have passed. A green build alone is not proof of a bug-free product.
+
+### Rebuild progress
+
+**Rebuild progress: 0%** — the new baseline for the complete rebuild, not a statement that the previous work never existed. Progress will increase only as rebuilt components pass their defined verification gates.
 
 An early-access Windows NSIS installer has been produced by CI. This is a **beta development build**, not a finished public release. A successful CI run proves only the checks and packaging steps that actually ran; the installer still needs an installation and gameplay test on a Windows PC.
 
-### Implemented foundation
+### Existing foundation under audit
+
+The following items are present in the repository and will be audited as part of the rebuild; their presence alone does not mean they have passed the new quality gates.
 
 - Tauri 2 desktop shell with a React, TypeScript, and Vite interface.
 - Official Mojang Minecraft version-manifest retrieval.
@@ -69,7 +75,7 @@ An early-access Windows NSIS installer has been produced by CI. This is a **beta
 - Separate Fabric client mod for Minecraft 1.21.4 with a registry-backed module center, live search, category filters, clickable module toggles, FPS/coordinates/keystrokes/ping HUD, Auto Sprint, draggable HUD positions, and persistent settings with migration from the original HUD config format.
 - Windows NSIS installer packaging and third-party attribution notices.
 
-### Not yet complete
+### Rebuild work remaining
 
 - Microsoft OAuth and Minecraft Services authentication.
 - Full Minecraft version installation: client, libraries, assets, natives, and compatible Java runtime provisioning.
