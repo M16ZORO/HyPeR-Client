@@ -160,7 +160,8 @@ async fn resolve_minecraft_libraries(version_id: String) -> Result<Value, String
             resolved.push(serde_json::json!({
                 "name": name, "path": path, "url": url,
                 "sha1": native["sha1"], "size": native["size"],
-                "native": true, "classifier": classifier
+                "native": true, "classifier": classifier,
+                "extract_excludes": library["extract"]["exclude"]
             }));
         }
     }
@@ -754,9 +755,12 @@ async fn extract_minecraft_natives(version_id: String) -> Result<String, String>
     const POWERSHELL_SCRIPT: &str = r#"
 param(
     [Parameter(Mandatory=$true)][string]$Archive,
-    [Parameter(Mandatory=$true)][string]$Destination
+    [Parameter(Mandatory=$true)][string]$Destination,
+    [string]$ExcludeJson = '[]'
 )
 $ErrorActionPreference = 'Stop'
+$excludes = @()
+if (-not [string]::IsNullOrWhiteSpace($ExcludeJson)) { $excludes = @(ConvertFrom-Json -InputObject $ExcludeJson) }
 Add-Type -AssemblyName System.IO.Compression
 $root = [System.IO.Path]::GetFullPath($Destination).TrimEnd([System.IO.Path]::DirectorySeparatorChar) + [System.IO.Path]::DirectorySeparatorChar
 $zip = [System.IO.Compression.ZipFile]::OpenRead($Archive)
@@ -765,6 +769,14 @@ try {
     foreach ($entry in $zip.Entries) {
         $name = $entry.FullName.Replace('\', '/')
         $trimmed = $name.TrimEnd('/')
+        $excluded = $false
+        foreach ($prefix in $excludes) {
+            if ($prefix -is [string] -and $name.StartsWith($prefix.Replace('', '/'), [System.StringComparison]::OrdinalIgnoreCase)) {
+                $excluded = $true
+                break
+            }
+        }
+        if ($excluded) { continue }
         if ([string]::IsNullOrWhiteSpace($trimmed) -or $name.StartsWith('/') -or $name.Contains(':') -or $trimmed.Split('/') -contains '.' -or $trimmed.Split('/') -contains '..' -or $trimmed.Split('/') -contains '') {
             throw "Unsafe ZIP entry path: $name"
         }
@@ -855,6 +867,7 @@ try {
             .arg(&script_path)
             .arg("-Archive").arg(&archive)
             .arg("-Destination").arg(&staging)
+            .arg("-ExcludeJson").arg(serde_json::to_string(&artifact["extract_excludes"]).unwrap_or_else(|_| "[]".into()))
             .output();
         let output = match output {
             Ok(output) => output,
