@@ -854,7 +854,7 @@ async fn ensure_java_runtime(version_id: String) -> Result<Value, String> {
     }
 
     if let Ok(system_java) = detect_java() {
-        if system_java["major"].as_u64().is_some_and(|major| major >= required_major as u64) {
+        if system_java["major"].as_u64().is_some_and(|major| major == required_major as u64) {
             return Ok(serde_json::json!({
                 "managed": false,
                 "major": required_major,
@@ -2062,7 +2062,7 @@ async fn read_json_limited(
 
 #[cfg(test)]
 mod tests {
-    use super::{is_sha1, is_trusted_mojang_game_download_url, is_trusted_mojang_metadata_url, is_trusted_modrinth_download_url, parse_java_major, required_java_major, safe_mod_filename, safe_profile_id, safe_version, sha1_hex, validate_native_archive_entry};
+    use super::{is_sha1, is_trusted_mojang_game_download_url, is_trusted_mojang_metadata_url, is_trusted_mojang_runtime_index_url, is_trusted_modrinth_download_url, parse_java_major, required_java_major, safe_mod_filename, safe_profile_id, safe_version, sha1_hex, validate_native_archive_entry};
 
     #[test]
     fn resolves_library_rules_and_rejects_unsafe_paths() {
@@ -2227,6 +2227,14 @@ mod tests {
         for value in ["../1.21.4", "1.21.4/../../mods", "1.21.4\\\\evil", "1.21.4 --help", "1.21.4;whoami", "1.21.4\\n"] {
             assert!(!safe_version(value), "expected {value:?} to be rejected");
         }
+    }
+
+    #[test]
+    fn accepts_only_the_official_mojang_java_runtime_index_origin() {
+        assert!(is_trusted_mojang_runtime_index_url("https://launchermeta.mojang.com/v1/products/java-runtime/example/all.json"));
+        assert!(!is_trusted_mojang_runtime_index_url("http://launchermeta.mojang.com/v1/products/java-runtime/example/all.json"));
+        assert!(!is_trusted_mojang_runtime_index_url("https://launchermeta.mojang.com.evil.example/runtime.json"));
+        assert!(!is_trusted_mojang_runtime_index_url("https://evil.example/launchermeta.mojang.com/runtime.json"));
     }
 
     #[test]
