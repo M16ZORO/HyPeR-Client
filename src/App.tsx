@@ -195,7 +195,7 @@ function ProfileManager({profiles,setProfiles,selectedProfileId,onSelect,version
     <div className="placeholder-icon"><UserRound/></div>
     <div className="eyebrow">SAVED GAME CONFIGURATIONS</div>
     <h1>Game <span>Profiles</span></h1>
-    <p>Each profile keeps its own Minecraft game directory, version, selected client mods, and memory preference on this device.</p>
+    <p>Profiles share downloaded Minecraft files while keeping their version, selected-mod preferences, and memory preference separate on this device.</p>
     <div className="mod-list">
       {profiles.map(p => <div className="mod-row" key={p.id}>
         <div className="mod-symbol"><Gamepad2 size={19}/></div>
@@ -212,7 +212,7 @@ function ProfileManager({profiles,setProfiles,selectedProfileId,onSelect,version
       {mods.map(m => <div className="mod-row" key={m.name}><div className="mod-copy"><b>{m.name}</b><span>{m.desc}</span></div><button className={selected.enabledMods.includes(m.name) ? "toggle on" : "toggle"} aria-label={"Toggle " + m.name} onClick={() => update(selected.id,{enabledMods:selected.enabledMods.includes(m.name) ? selected.enabledMods.filter(x => x !== m.name) : [...selected.enabledMods,m.name]})}><i/></button></div>)}
     </div>
     <div className="mod-row"><input aria-label="New profile name" placeholder="New profile name" maxLength={40} value={newName} onChange={e => setNewName(e.target.value)}/><button className="primary-small" disabled={profiles.length >= 50} onClick={create}><Plus size={16}/> Create profile</button></div>
-    <div className="placeholder-note"><ShieldCheck size={16}/> Each profile now has a separate game directory for its Minecraft files and installed mods. The selected-mod switches are still preferences, not an automatic mod enable/disable manager. The RAM value is saved but is not yet connected to game launching.</div>
+    <div className="placeholder-note"><ShieldCheck size={16}/> Profiles share Minecraft game files. Version, memory, and selected-mod preferences are saved separately per profile. Installed JAR enable/disable currently affects the shared mods folder, so mod-file activation is shared until profile-aware launch configuration is implemented.</div>
   </div>;
 }
 
@@ -287,10 +287,10 @@ function SetupPage({version,profileId,onNotice}:{version:string;profileId:string
     <div className="placeholder-icon"><Settings/></div>
     <div className="eyebrow">WINDOWS GAME SETUP</div>
     <h1>Launcher <span>Setup</span></h1>
-    <p>Check Java, locate this profile's isolated Minecraft directory, and install Fabric for the selected release.</p>
+    <p>Check Java, locate the shared Minecraft directory, and install Fabric for the selected release.</p>
     <div className="mod-list">
       <div className="mod-row"><div className="mod-symbol"><Activity size={19}/></div><div className="mod-copy"><b>Java runtime</b><span>{java}</span></div></div>
-      <div className="mod-row"><div className="mod-symbol"><Box size={19}/></div><div className="mod-copy"><b>Profile Minecraft directory</b><span>{gameDir}</span></div></div>
+      <div className="mod-row"><div className="mod-symbol"><Box size={19}/></div><div className="mod-copy"><b>Shared Minecraft directory</b><span>{gameDir}</span></div></div>
       <div className="mod-row"><div className="mod-symbol"><Download size={19}/></div><div className="mod-copy"><b>Fabric Loader</b><span>{fabric}</span></div></div>
     </div>
     <button className="primary-small" disabled={busy} onClick={install}><Download size={16}/>{busy ? "Installing Fabric..." : "Install Fabric for " + version}</button>
