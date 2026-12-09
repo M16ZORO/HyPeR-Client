@@ -12,6 +12,9 @@ on:
       - "package-lock.json"
       - "vite.config.ts"
       - ".github/workflows/windows-build.yml"
+concurrency:
+  group: hyper-client-validation-${{ github.ref }}
+  cancel-in-progress: false
 permissions:
   contents: read
 jobs:
