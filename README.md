@@ -81,7 +81,7 @@ The following items are present in the repository and will be audited as part of
 ### Rebuild work remaining
 
 - Microsoft OAuth and Minecraft Services authentication.
-- Full Minecraft version installation: library downloads and checksums (metadata resolution and platform-rule selection are implemented, but artifacts are not downloaded yet), asset-index and asset-object downloads, natives extraction, and compatible Java runtime provisioning. The official client JAR and version JSON now have an initial verified installation path.
+- Full Minecraft version installation: the official client JAR and version JSON have an initial verified installation path, and platform-resolved library artifacts can now be downloaded with published SHA-1/size checks. Asset-index and asset-object downloads, safe native extraction, and compatible Java runtime provisioning remain outstanding.
 - Launching Minecraft with authenticated game arguments and monitoring its process.
 - Shared Minecraft game files with separate per-profile settings. Version and memory preferences are saved in the UI; per-profile mod selections are stored separately by the backend, but the not-yet-implemented launch engine does not apply them to a game process yet.
 - Expanded in-game module framework, typed module settings, keybind customization, full HUD editor controls, and the planned PvP/Survival/SMP feature set. The searchable categorized menu and initial registry foundation are implemented, and five modules currently have defined behavior: Keystrokes, FPS Counter, Coordinates, Auto Sprint, and Ping. A local persistent server manager now supports validated add/list/remove operations.
