@@ -266,6 +266,7 @@ async fn install_vanilla_client(version_id: String) -> Result<String, String> {
     }
 
     let game_dir = PathBuf::from(get_game_directory()?);
+    ensure_real_directory(&game_dir)?;
     let versions_dir = game_dir.join("versions");
     ensure_real_directory(&versions_dir)?;
     let destination = versions_dir.join(&version_id);
