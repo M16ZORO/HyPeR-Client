@@ -722,7 +722,7 @@ try {
         let expected_size = artifact["size"].as_u64().unwrap_or(0);
         if !is_sha1(expected_hash) || expected_size != metadata.len()
             || !sha1_hex(&archive_bytes).eq_ignore_ascii_case(expected_hash)
-            || !archive_bytes.starts_with(b"PK\\x03\\x04")
+            || !archive_bytes.starts_with(b"PK\x03\x04")
         {
             let _ = fs::remove_file(&script_path);
             let _ = fs::remove_dir_all(&staging);
@@ -923,7 +923,7 @@ async fn install_vanilla_client(version_id: String) -> Result<String, String> {
     if !actual_sha1.eq_ignore_ascii_case(expected_sha1) {
         return Err("Minecraft client JAR failed Mojang's SHA-1 integrity check; nothing was installed.".into());
     }
-    if !bytes.starts_with(b"PK\\x03\\x04") {
+    if !bytes.starts_with(b"PK\x03\x04") {
         return Err("Downloaded Minecraft client file is not a valid ZIP/JAR archive.".into());
     }
 
