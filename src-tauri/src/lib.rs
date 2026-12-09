@@ -702,8 +702,6 @@ async fn extract_minecraft_natives(version_id: String) -> Result<String, String>
 
     let game_dir = PathBuf::from(get_game_directory()?);
     ensure_real_directory(&game_dir)?;
-    let libraries_root = game_dir.join("libraries");
-    ensure_real_directory(&libraries_root)?;
     let versions_root = game_dir.join("versions");
     ensure_real_directory(&versions_root)?;
     let version_dir = versions_root.join(&version_id);
