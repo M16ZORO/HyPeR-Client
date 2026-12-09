@@ -36,7 +36,7 @@ These are product goals, not a claim that every profile feature is already imple
 
 ### Development progress
 
-**Estimated overall development progress: 65% complete toward the planned full build (approximately 35% remaining).** This is a maintainer-facing development estimate, not a measured test-coverage score or a claim that the launcher is release-ready. The remaining work includes official Microsoft/Minecraft authentication, complete game installation and launching, isolated profiles, remaining launcher features, and end-to-end Windows testing. This percentage will be revised as those features are implemented and verified.
+**Estimated overall development progress: 65% complete toward the planned full build (approximately 35% remaining).** This is a maintainer-facing development estimate, not a measured test-coverage score or a claim that the launcher is release-ready. The remaining work includes official Microsoft/Minecraft authentication, complete game installation and launching, applying profile-specific mod selections at launch, remaining launcher features, and end-to-end Windows testing. This percentage will be revised as those features are implemented and verified.
 
 An early-access Windows NSIS installer has been produced by CI. This is a **beta development build**, not a finished public release. A successful CI run proves only the checks and packaging steps that actually ran; the installer still needs an installation and gameplay test on a Windows PC.
 
@@ -55,7 +55,7 @@ An early-access Windows NSIS installer has been produced by CI. This is a **beta
 - Microsoft OAuth and Minecraft Services authentication.
 - Full Minecraft version installation: client, libraries, assets, natives, and compatible Java runtime provisioning.
 - Launching Minecraft with authenticated game arguments and monitoring its process.
-- Truly isolated profiles with per-profile versions, mods, memory settings, and game directories.
+- Shared Minecraft game files with separate per-profile settings. Version and memory preferences are saved in the UI; per-profile mod selections are stored separately by the backend, but the not-yet-implemented launch engine does not apply them to a game process yet.
 - Dependency-aware Modrinth installation and modpack import/export.
 - Persistent server management, skin preview, and broader in-game module settings.
 - End-to-end install, launch, gameplay, update, and uninstall testing on Windows 10 and 11.
