@@ -147,33 +147,47 @@ async fn install_modrinth_mod(project_id: String, game_version: String, loader: 
     Ok(format!("Installed {filename} to {}", mods_dir.display()))
 }
 
+fn profile_mod_settings_directory(profile_id: &str) -> Result<PathBuf, String> {
+    if !safe_profile_id(profile_id) {
+        return Err("Invalid profile identifier.".into());
+    }
+    let base = env::var_os("APPDATA").map(PathBuf::from)
+        .or_else(|| env::var_os("USERPROFILE").map(|p| PathBuf::from(p).join("AppData/Roaming")))
+        .ok_or("Could not locate the Windows application data directory")?;
+    let directory = base.join("HyPeR Client").join("profiles").join(profile_id).join("mod-state");
+    fs::create_dir_all(&directory)
+        .map_err(|e| format!("Could not create profile mod settings directory: {e}"))?;
+    Ok(directory)
+}
+
 #[tauri::command]
 fn list_profile_mods(profile_id: String) -> Result<Value, String> {
     let game_dir = profile_game_directory(&profile_id)?;
     let mods_dir = game_dir.join("mods");
-    fs::create_dir_all(&mods_dir).map_err(|e| format!("Could not open profile mods directory: {e}"))?;
-    let entries = fs::read_dir(&mods_dir).map_err(|e| format!("Could not list profile mods: {e}"))?;
+    fs::create_dir_all(&mods_dir).map_err(|e| format!("Could not open shared mods directory: {e}"))?;
+    let settings_dir = profile_mod_settings_directory(&profile_id)?;
+    let entries = fs::read_dir(&mods_dir).map_err(|e| format!("Could not list shared mods: {e}"))?;
     let mut mods = Vec::new();
 
     for entry in entries {
-        let entry = entry.map_err(|e| format!("Could not read a profile mod entry: {e}"))?;
-        let file_type = entry.file_type().map_err(|e| format!("Could not inspect a profile mod entry: {e}"))?;
+        let entry = entry.map_err(|e| format!("Could not read a mod entry: {e}"))?;
+        let file_type = entry.file_type().map_err(|e| format!("Could not inspect a mod entry: {e}"))?;
         if !file_type.is_file() {
             continue;
         }
-        let Some(entry_name) = entry.file_name().to_str().map(str::to_owned) else {
+        let Some(filename) = entry.file_name().to_str().map(str::to_owned) else {
             continue;
         };
-        let (filename, enabled) = if let Some(name) = entry_name.strip_suffix(".jar.disabled") {
-            (name.to_string(), false)
-        } else if entry_name.to_ascii_lowercase().ends_with(".jar") {
-            (entry_name, true)
-        } else {
+        if !safe_mod_filename(&filename) {
             continue;
-        };
-        if safe_mod_filename(&filename) {
-            mods.push(serde_json::json!({ "filename": filename, "enabled": enabled }));
         }
+        let marker = settings_dir.join(format!("{filename}.disabled"));
+        let enabled = match fs::symlink_metadata(&marker) {
+            Ok(metadata) => !metadata.file_type().is_file(),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => true,
+            Err(error) => return Err(format!("Could not read saved mod selection: {error}")),
+        };
+        mods.push(serde_json::json!({ "filename": filename, "enabled": enabled }));
     }
 
     mods.sort_by(|left, right| {
@@ -190,28 +204,32 @@ fn set_profile_mod_enabled(profile_id: String, filename: String, enabled: bool) 
     }
     let game_dir = profile_game_directory(&profile_id)?;
     let mods_dir = game_dir.join("mods");
-    fs::create_dir_all(&mods_dir).map_err(|e| format!("Could not create profile mods directory: {e}"))?;
-
-    let (source_name, destination_name) = if enabled {
-        (format!("{filename}.disabled"), filename.clone())
-    } else {
-        (filename.clone(), format!("{filename}.disabled"))
-    };
-    let source = mods_dir.join(source_name);
-    let destination = mods_dir.join(destination_name);
-
-    let metadata = fs::symlink_metadata(&source)
-        .map_err(|_| format!("The mod file {filename} was not found in this profile."))?;
+    fs::create_dir_all(&mods_dir).map_err(|e| format!("Could not open shared mods directory: {e}"))?;
+    let mod_path = mods_dir.join(&filename);
+    let metadata = fs::symlink_metadata(&mod_path)
+        .map_err(|_| format!("The shared mod file {filename} was not found."))?;
     if !metadata.file_type().is_file() {
         return Err("The selected mod entry is not a regular file.".into());
     }
-    if fs::symlink_metadata(&destination).is_ok() {
-        return Err("A file already exists at the requested mod state; no file was overwritten.".into());
-    }
-    fs::rename(&source, &destination)
-        .map_err(|e| format!("Could not change the mod state: {e}"))?;
 
-    Ok(format!("{} {filename} for this profile.", if enabled { "Enabled" } else { "Disabled" }))
+    // Profile selection is metadata only: never rename, move, or delete shared JARs.
+    let settings_dir = profile_mod_settings_directory(&profile_id)?;
+    let marker = settings_dir.join(format!("{filename}.disabled"));
+    if enabled {
+        match fs::remove_file(&marker) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(format!("Could not enable this mod for the profile: {error}")),
+        }
+    } else {
+        match OpenOptions::new().write(true).create_new(true).open(&marker) {
+            Ok(_file) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(format!("Could not save this profile's mod selection: {error}")),
+        }
+    }
+
+    Ok(format!("{} {filename} in this profile's saved mod selection. The shared JAR was not changed.", if enabled { "Enabled" } else { "Disabled" }))
 }
 
 #[tauri::command]
