@@ -1314,8 +1314,30 @@ async fn install_vanilla_client(version_id: String) -> Result<String, String> {
     ensure_real_directory(&versions_dir)?;
     let destination = versions_dir.join(&version_id);
     match fs::symlink_metadata(&destination) {
-        Ok(metadata) if metadata.file_type().is_dir() => {
-            return Err(format!("Minecraft {version_id} already has a version directory. Existing files were preserved; repair and upgrade support will be added separately."));
+        Ok(entry_metadata) if entry_metadata.file_type().is_dir() => {
+            let existing_jar = destination.join(format!("{version_id}.jar"));
+            let existing_json = destination.join(format!("{version_id}.json"));
+            let jar_metadata = fs::symlink_metadata(&existing_jar)
+                .map_err(|_| format!("Minecraft {version_id} already has an incomplete version directory; existing files were preserved."))?;
+            let json_metadata = fs::symlink_metadata(&existing_json)
+                .map_err(|_| format!("Minecraft {version_id} already has an incomplete version directory; existing files were preserved."))?;
+            if !jar_metadata.file_type().is_file() || !json_metadata.file_type().is_file() {
+                return Err("Existing Minecraft version files are not regular files; they were preserved.".into());
+            }
+            let existing_jar_bytes = fs::read(&existing_jar)
+                .map_err(|error| format!("Could not verify existing Minecraft client JAR: {error}"))?;
+            let existing_json_bytes = fs::read(&existing_json)
+                .map_err(|error| format!("Could not verify existing Minecraft version JSON: {error}"))?;
+            let existing_metadata: Value = serde_json::from_slice(&existing_json_bytes)
+                .map_err(|_| format!("Existing Minecraft {version_id} version JSON is invalid; it was preserved."))?;
+            if existing_jar_bytes.len() as u64 == expected_size
+                && sha1_hex(&existing_jar_bytes).eq_ignore_ascii_case(expected_sha1)
+                && existing_jar_bytes.starts_with(b"PK\x03\x04")
+                && existing_metadata == metadata
+            {
+                return Ok(format!("Minecraft {version_id} client JAR and version metadata are already installed and verified."));
+            }
+            return Err(format!("Existing Minecraft {version_id} installation failed integrity verification; all original files were preserved."));
         }
         Ok(_) => return Err("The target Minecraft version path is not a regular directory; it was preserved.".into()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
