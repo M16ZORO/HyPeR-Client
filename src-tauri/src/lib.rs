@@ -1777,9 +1777,18 @@ async fn install_modrinth_mod(project_id: String, game_version: String, loader: 
     let response = read_json_limited(version_response, 16 * 1024 * 1024, "Modrinth project versions").await?;
 
     let versions = response.as_array().ok_or("Modrinth returned no compatible versions")?;
-    let file = versions.iter().find_map(|v| v["files"].as_array()?.iter()
-        .find(|f| f["primary"] == true).or_else(|| v["files"].as_array()?.first()));
-    let file = file.ok_or("No downloadable file is available for this game version and loader")?;
+    let compatible_version = versions.iter().find(|version| {
+        version["game_versions"].as_array().is_some_and(|supported| {
+            supported.iter().any(|entry| entry.as_str() == Some(game_version.as_str()))
+        }) && version["loaders"].as_array().is_some_and(|supported| {
+            supported.iter().any(|entry| entry.as_str() == Some(loader.as_str()))
+        })
+    }).ok_or("Modrinth returned no version that explicitly matches the requested Minecraft version and loader.")?;
+    let files = compatible_version["files"].as_array()
+        .ok_or("The compatible Modrinth version has no file list.")?;
+    let file = files.iter().find(|entry| entry["primary"] == true)
+        .or_else(|| files.first())
+        .ok_or("No downloadable file is available for this game version and loader")?;
     let filename = file["filename"].as_str().ok_or("Modrinth file has no filename")?;
     if !safe_mod_filename(filename) {
         return Err("Modrinth returned an unsafe or unsupported mod filename.".into());
