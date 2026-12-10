@@ -66,6 +66,7 @@ final class ModuleRegistryTest {
         assertFalse(find("coordinates").enabledByDefault());
         assertFalse(find("auto-sprint").enabledByDefault());
         assertTrue(find("ping-display").enabledByDefault());
+        assertTrue(find("armor-status").enabledByDefault());
     }
 
     private static ModuleRegistry.Definition find(String id) {
