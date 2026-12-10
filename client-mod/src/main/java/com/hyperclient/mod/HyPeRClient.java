@@ -212,6 +212,24 @@ public final class HyPeRClient implements ClientModInitializer {
                 context.drawTextWithShadow(client.textRenderer, value,
                     visibleHudX(client, "Keystrokes", value), visibleHudY(client, "Keystrokes"), 0xFFE9D9FF);
             }
+            if (isModuleEnabled("armor-status")) {
+                StringBuilder armor = new StringBuilder("Armor: ");
+                boolean first = true;
+                for (var stack : client.player.getArmorItems()) {
+                    if (!first) armor.append("  ");
+                    first = false;
+                    if (stack.isEmpty() || stack.getMaxDamage() <= 0) {
+                        armor.append("--");
+                    } else {
+                        int remaining = Math.max(0, stack.getMaxDamage() - stack.getDamage());
+                        int percent = (int) Math.round(remaining * 100.0 / stack.getMaxDamage());
+                        armor.append(percent).append('%');
+                    }
+                }
+                String value = armor.toString();
+                context.drawTextWithShadow(client.textRenderer, value,
+                    visibleHudX(client, "Armor Status", value), visibleHudY(client, "Armor Status"), 0xFFE9D9FF);
+            }
         });
     }
 }
