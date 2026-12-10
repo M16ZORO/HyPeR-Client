@@ -1,4 +1,4 @@
-<p align="center"><img src="https://raw.githubusercontent.com/M16ZORO/HyPeR-Client/main/assets/hyper-client-logo.jpg" alt="HyPeR Client logo" width="320"></p>
+![HyPeR Client logo](assets/hyper-client-logo.jpg)
 
 # HyPeR Client
 
