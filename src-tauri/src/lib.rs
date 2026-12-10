@@ -2719,7 +2719,7 @@ fn is_sha512(value: &str) -> bool {
 }
 
 fn is_jar_archive(bytes: &[u8]) -> bool {
-    bytes.starts_with(b"PK\\x03\\x04")
+    bytes.starts_with(b"PK\x03\x04")
 }
 
 fn is_trusted_mojang_metadata_url(value: &str) -> bool {
@@ -2799,7 +2799,7 @@ mod tests {
         assert!(is_sha512(&"a".repeat(128)));
         assert!(!is_sha512(&"a".repeat(127)));
         assert!(!is_sha512(&"g".repeat(128)));
-        assert!(is_jar_archive(b"PK\\x03\\x04mod archive"));
+        assert!(is_jar_archive(b"PK\x03\x04mod archive"));
         assert!(!is_jar_archive(b"not a jar"));
         assert!(!is_jar_archive(b""));
     }
