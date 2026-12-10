@@ -58,6 +58,30 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Build NSIS installer
         run: npm run tauri -- build
+      - name: Smoke-test Windows desktop application startup
+        shell: pwsh
+        run: |
+          $executable = Join-Path $PWD "src-tauri/target/release/hyper-client.exe"
+          if (-not (Test-Path -LiteralPath $executable -PathType Leaf)) {
+            throw "Built HyPeR Client executable was not found: $executable"
+          }
+
+          $process = Start-Process -FilePath $executable -PassThru
+          try {
+            Start-Sleep -Seconds 12
+            $process.Refresh()
+            if ($process.HasExited) {
+              throw "HyPeR Client exited during startup with code $($process.ExitCode)."
+            }
+            Write-Host "HyPeR Client remained running for the 12-second startup smoke test."
+          }
+          finally {
+            $process.Refresh()
+            if (-not $process.HasExited) {
+              Stop-Process -Id $process.Id -Force
+              Write-Host "Stopped the smoke-test process."
+            }
+          }
       - name: Upload Windows installer
         uses: actions/upload-artifact@v4
         with:
