@@ -134,6 +134,7 @@ public final class HyPeRMenuScreen extends Screen {
             case "Coordinates" -> "XYZ: 120 64 -32";
             case "Keystrokes" -> "W   A   S   D";
             case "Ping" -> "Ping: 42ms";
+            case "Armor Status" -> "Armor: 100%  100%  100%  100%";
             default -> "FPS: 144";
         };
         return textRenderer.getWidth(sample) + 18;
@@ -177,7 +178,7 @@ public final class HyPeRMenuScreen extends Screen {
                     }
                 }
             } else {
-                for (String name : List.of("FPS Counter", "Coordinates", "Keystrokes", "Ping")) {
+                for (String name : List.of("FPS Counter", "Coordinates", "Keystrokes", "Ping", "Armor Status")) {
                     int x = getWidgetX(name);
                     int y = getWidgetY(name);
                     int widgetWidth = getWidgetWidth(name);
