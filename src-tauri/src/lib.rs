@@ -1790,6 +1790,9 @@ async fn install_modrinth_mod(project_id: String, game_version: String, loader: 
     }
     let mut download = client.get(url).send().await.map_err(|e| format!("Mod download failed: {e}"))?
         .error_for_status().map_err(|e| format!("Mod download returned an error: {e}"))?;
+    if !is_trusted_modrinth_download_url(download.url().as_str()) {
+        return Err("Mod download redirected to an unapproved origin.".into());
+    }
     const MAX_MOD_BYTES: usize = 200 * 1024 * 1024;
     if download.content_length().is_some_and(|size| size > MAX_MOD_BYTES as u64) {
         return Err("Mod download exceeds the 200 MB safety limit.".into());
@@ -1804,8 +1807,14 @@ async fn install_modrinth_mod(project_id: String, game_version: String, loader: 
     if bytes.is_empty() {
         return Err("Downloaded mod file is empty.".into());
     }
+    if !is_jar_archive(&bytes) {
+        return Err("Downloaded mod is not a valid ZIP/JAR archive; it was not installed.".into());
+    }
     let expected = file["hashes"]["sha512"].as_str()
         .ok_or("Modrinth did not provide a SHA-512 hash; refusing an unverifiable download")?;
+    if !is_sha512(expected) {
+        return Err("Modrinth returned an invalid SHA-512 checksum; refusing the download.".into());
+    }
     use sha2::{Digest, Sha512};
     let actual = format!("{:x}", Sha512::digest(&bytes));
     if !actual.eq_ignore_ascii_case(expected) {
@@ -1817,25 +1826,25 @@ async fn install_modrinth_mod(project_id: String, game_version: String, loader: 
         None => PathBuf::from(get_game_directory()?),
     };
     let mods_dir = game_dir.join("mods");
-    fs::create_dir_all(&mods_dir).map_err(|e| format!("Could not create mods directory: {e}"))?;
+    ensure_real_directory(&mods_dir)?;
     let destination = mods_dir.join(filename);
-    if destination.exists() {
-        return Err(format!("{filename} is already installed."));
+    match fs::symlink_metadata(&destination) {
+        Ok(metadata) if metadata.file_type().is_file() => {
+            return Err(format!("{filename} is already installed; the existing file was preserved."));
+        }
+        Ok(_) => {
+            return Err(format!("The destination for {filename} is not a regular file; it was preserved."));
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(format!("Could not inspect the destination for {filename}: {error}")),
     }
     let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
     let temp = mods_dir.join(format!(".{filename}.{}.{nonce}.download", std::process::id()));
-    let mut temp_file = OpenOptions::new().write(true).create_new(true).open(&temp)
-        .map_err(|e| format!("Could not create a unique temporary mod file: {e}"))?;
-    if let Err(error) = temp_file.write_all(&bytes) {
-        drop(temp_file);
+    write_new_file(&temp, &bytes)?;
+    if let Err(error) = fs::rename(&temp, &destination) {
         let _ = fs::remove_file(&temp);
-        return Err(format!("Could not write temporary mod file: {error}"));
+        return Err(format!("Could not finish installing mod: {error}"));
     }
-    drop(temp_file);
-    fs::rename(&temp, &destination).map_err(|e| {
-        let _ = fs::remove_file(&temp);
-        format!("Could not finish installing mod: {e}")
-    })?;
     Ok(format!("Installed {filename} to {}", mods_dir.display()))
 }
 
@@ -2705,6 +2714,14 @@ fn is_sha1(value: &str) -> bool {
     value.len() == 40 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
+fn is_sha512(value: &str) -> bool {
+    value.len() == 128 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+fn is_jar_archive(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"PK\\x03\\x04")
+}
+
 fn is_trusted_mojang_metadata_url(value: &str) -> bool {
     reqwest::Url::parse(value).is_ok_and(|url| {
         url.scheme() == "https"
@@ -2775,7 +2792,17 @@ async fn read_json_limited(
 
 #[cfg(test)]
 mod tests {
-    use super::{is_sha1, is_trusted_mojang_game_download_url, is_trusted_mojang_metadata_url, is_trusted_mojang_runtime_index_url, is_trusted_modrinth_download_url, native_directory_matches, parse_java_major, replace_launch_placeholders, required_java_major, safe_mod_filename, safe_profile_id, safe_version, sha1_hex, split_legacy_minecraft_arguments, validate_native_archive_entry, write_new_file};
+    use super::{is_jar_archive, is_sha1, is_sha512, is_trusted_mojang_game_download_url, is_trusted_mojang_metadata_url, is_trusted_mojang_runtime_index_url, is_trusted_modrinth_download_url, native_directory_matches, parse_java_major, replace_launch_placeholders, required_java_major, safe_mod_filename, safe_profile_id, safe_version, sha1_hex, split_legacy_minecraft_arguments, validate_native_archive_entry, write_new_file};
+
+    #[test]
+    fn validates_modrinth_sha512_and_jar_archive_signatures() {
+        assert!(is_sha512(&"a".repeat(128)));
+        assert!(!is_sha512(&"a".repeat(127)));
+        assert!(!is_sha512(&"g".repeat(128)));
+        assert!(is_jar_archive(b"PK\\x03\\x04mod archive"));
+        assert!(!is_jar_archive(b"not a jar"));
+        assert!(!is_jar_archive(b""));
+    }
 
     #[test]
     fn resolves_library_rules_and_rejects_unsafe_paths() {
