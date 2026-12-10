@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/hyper-client-logo.jpg" alt="HyPeR Client logo" width="320"></p>
+
 # HyPeR Client
 
 [![Beta](https://img.shields.io/badge/status-BETA-orange)](#beta-status) [![Development progress](https://img.shields.io/badge/development%20progress-0%25-blue)](#development-progress)
