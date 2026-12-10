@@ -114,6 +114,7 @@ public final class HyPeRMenuScreen extends Screen {
             drawHudWidget(context, "Coordinates", "XYZ: 120 64 -32", 0xFF4F9BCE);
             drawHudWidget(context, "Keystrokes", "W   A   S   D", 0xFF4BAE82);
             drawHudWidget(context, "Ping", "Ping: 42ms", 0xFFCE9A4F);
+            drawHudWidget(context, "Armor Status", "Armor: 100%  100%  100%  100%", 0xFFB77DDB);
             context.drawText(textRenderer, "Positions are saved automatically.", left + 15, top + 246, 0xFF8F829E, false);
         }
         super.render(context, mouseX, mouseY, delta);
