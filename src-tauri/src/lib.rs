@@ -1784,6 +1784,15 @@ async fn install_modrinth_mod(project_id: String, game_version: String, loader: 
             supported.iter().any(|entry| entry.as_str() == Some(loader.as_str()))
         })
     }).ok_or("Modrinth returned no version that explicitly matches the requested Minecraft version and loader.")?;
+    let required_dependencies = modrinth_required_dependencies(compatible_version)?;
+    if !required_dependencies.is_empty() {
+        return Err(format!(
+            "This mod has {} required Modrinth dependencies that are not installed automatically yet (project IDs: {}). Nothing was installed. Install those dependencies first, then retry.",
+            required_dependencies.len(),
+            required_dependencies.join(", ")
+        ));
+    }
+
     let files = compatible_version["files"].as_array()
         .ok_or("The compatible Modrinth version has no file list.")?;
     let file = files.iter().find(|entry| entry["primary"] == true)
@@ -2691,6 +2700,32 @@ fn safe_version(value: &str) -> bool {
         && value.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '_')
 }
 
+fn modrinth_required_dependencies(version: &Value) -> Result<Vec<String>, String> {
+    let Some(dependencies) = version["dependencies"].as_array() else {
+        return Ok(Vec::new());
+    };
+
+    let mut required = Vec::new();
+    for dependency in dependencies {
+        let dependency_type = dependency["dependency_type"].as_str()
+            .ok_or("Modrinth returned a dependency without a dependency type.")?;
+        if dependency_type != "required" {
+            continue;
+        }
+
+        let project_id = dependency["project_id"].as_str()
+            .filter(|value| !value.is_empty() && value.len() <= 64
+                && value.chars().all(|character| character.is_ascii_alphanumeric() || character == '-'))
+            .ok_or("Modrinth returned a required dependency without a valid project ID.")?;
+
+        if !required.iter().any(|existing| existing == project_id) {
+            required.push(project_id.to_string());
+        }
+    }
+
+    Ok(required)
+}
+
 fn safe_mod_filename(filename: &str) -> bool {
     if filename.is_empty()
         || filename.len() > 180
@@ -2802,6 +2837,41 @@ async fn read_json_limited(
 #[cfg(test)]
 mod tests {
     use super::{is_jar_archive, is_sha1, is_sha512, is_trusted_mojang_game_download_url, is_trusted_mojang_metadata_url, is_trusted_mojang_runtime_index_url, is_trusted_modrinth_download_url, native_directory_matches, parse_java_major, replace_launch_placeholders, required_java_major, safe_mod_filename, safe_profile_id, safe_version, sha1_hex, split_legacy_minecraft_arguments, validate_native_archive_entry, write_new_file};
+
+    #[test]
+    fn identifies_only_required_modrinth_dependencies_and_rejects_invalid_ids() {
+        use super::modrinth_required_dependencies;
+
+        let version = serde_json::json!({
+            "dependencies": [
+                {"dependency_type": "required", "project_id": "library-one"},
+                {"dependency_type": "optional", "project_id": "optional-one"},
+                {"dependency_type": "incompatible", "project_id": "conflict-one"},
+                {"dependency_type": "required", "project_id": "library-one"},
+                {"dependency_type": "required", "project_id": "library-two"}
+            ]
+        });
+        assert_eq!(
+            modrinth_required_dependencies(&version).unwrap(),
+            vec!["library-one".to_string(), "library-two".to_string()]
+        );
+
+        let invalid = serde_json::json!({
+            "dependencies": [
+                {"dependency_type": "required", "project_id": "../escape"}
+            ]
+        });
+        assert!(modrinth_required_dependencies(&invalid).is_err());
+
+        let malformed = serde_json::json!({
+            "dependencies": [
+                {"project_id": "missing-type"}
+            ]
+        });
+        assert!(modrinth_required_dependencies(&malformed).is_err());
+
+        assert!(modrinth_required_dependencies(&serde_json::json!({})).unwrap().is_empty());
+    }
 
     #[test]
     fn validates_modrinth_sha512_and_jar_archive_signatures() {
