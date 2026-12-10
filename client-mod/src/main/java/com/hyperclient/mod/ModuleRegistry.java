@@ -19,7 +19,8 @@ public final class ModuleRegistry {
         new Definition("fps-counter", "FPS Counter", "Displays the current client frame rate.", Category.HUD, true, true),
         new Definition("coordinates", "Coordinates", "Displays your current block coordinates.", Category.UTILITY, false, true),
         new Definition("auto-sprint", "Auto Sprint", "Automatically sprints while moving forward when vanilla sprint conditions allow.", Category.PVP, false, false),
-        new Definition("ping-display", "Ping", "Displays your current connection latency to the server.", Category.UTILITY, true, true)
+        new Definition("ping-display", "Ping", "Displays your current connection latency to the server.", Category.UTILITY, true, true),
+        new Definition("armor-status", "Armor Status", "Shows remaining durability for each equipped armor piece.", Category.HUD, true, true)
     );
 
     private ModuleRegistry() {}
